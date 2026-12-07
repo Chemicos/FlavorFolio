@@ -69,7 +69,7 @@ export default function ReelCommentInput({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] hover:border-[var(--border-strong)] px-3 py-2 transition focus-within:border-[var(--focus-border)] ffocus-within:bg-[var(--input-bg-hover)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]">
+        <div className="flex min-w-0 flex-1 items-center rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] hover:border-[var(--border-strong)] px-3 py-2 transition focus-within:border-[var(--focus-border)] focus-within:bg-[var(--input-bg-hover)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]">
           <textarea
             value={value}
             onChange={(event) =>

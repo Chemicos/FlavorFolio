@@ -1,14 +1,16 @@
 export const DAILY_LIMITS ={
-    createRecipe: 3,
     editRecipe: 4,
     createReel: 3,
+    createReelComment: 3,
+    shareReel: 3,
+    createRecipe: 3,
     comment: 10,
     rating: 5,
     save: 5,
     follow: 5,
     message: 10,
     reaction: 10,
-    share: 5,
+    share: 3,
     block: 5,
     passwordChange: 3,
 } as const

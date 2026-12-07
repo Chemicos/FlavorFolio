@@ -51,6 +51,11 @@ const guestDb = guestContext.firestore()
 const recipeId = `rules-recipe-${suffix}`
 const day = new Date().toISOString().slice(0, 10)
 
+const reactionCommentId = `rules-reaction-comment-${suffix}`
+const deletedCommentId = `rules-deleted-comment-${suffix}`
+
+const existingReactionId = `${recipeId}_${reactionCommentId}_${userId}`
+
 async function expectDenied(name, operation) {
   try {
     await assertFails(operation())
@@ -159,6 +164,55 @@ async function seedTestData() {
           averageRating: 0,
         },
       })
+
+      await setDoc(
+        doc(adminDb, "recipes", recipeId, "comments", reactionCommentId),
+        {
+          userId,
+          username: "RulesTestUser",
+          profileImage: "",
+          comment: "Active comment for reaction tests",
+          parentCommentId: null,
+          repliesCount: 0,
+          likesCount: 1,
+          dislikesCount: 0,
+          edited: false,
+          isDeleted: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }
+      )
+
+      await setDoc(
+        doc(adminDb, "commentReactions", existingReactionId),
+        {
+          recipeId,
+          commentId: reactionCommentId,
+          userId,
+          type: "like",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }
+      )
+
+      await setDoc(
+        doc(adminDb, "recipes", recipeId, "comments", deletedCommentId),
+        {
+          userId,
+          username: "Deleted user",
+          profileImage: "",
+          comment: "",
+          parentCommentId: null,
+          repliesCount: 0,
+          likesCount: 0,
+          dislikesCount: 0,
+          edited: false,
+          isDeleted: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          deletedAt: serverTimestamp(),
+        }
+      )
 
       await setDoc(
         doc(adminDb, "rateLimits", userId, "days", day),
@@ -715,6 +769,109 @@ try {
           dislikesCount: 0,
           edited: false,
           createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }
+      )
+  )
+
+  await expectDenied(
+    "44. User cannot create comment reaction directly",
+    () =>
+      setDoc(
+        doc(
+          userDb,
+          "commentReactions",
+          `${recipeId}_${reactionCommentId}_${otherUserId}`
+        ),
+        {
+          recipeId,
+          commentId: reactionCommentId,
+          userId,
+          type: "like",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }
+      )
+  )
+
+  await expectDenied(
+    "45. User cannot update comment reaction directly",
+    () =>
+      updateDoc(
+        doc(
+          userDb,
+          "commentReactions",
+          existingReactionId
+        ),
+        {
+          type: "dislike",
+          updatedAt: serverTimestamp(),
+        }
+      )
+  )
+
+  await expectDenied(
+    "46. User cannot delete comment reaction directly",
+    () =>
+      deleteDoc(
+        doc(
+          userDb,
+          "commentReactions",
+          existingReactionId
+        )
+      )
+  )
+
+  await expectDenied(
+    "47. User cannot manipulate comment likesCount",
+    () =>
+      updateDoc(
+        doc(
+          userDb,
+          "recipes",
+          recipeId,
+          "comments",
+          reactionCommentId
+        ),
+        {
+          likesCount: 999999,
+          updatedAt: serverTimestamp(),
+        }
+      )
+  )
+
+  await expectDenied(
+    "48. User cannot manipulate comment dislikesCount",
+    () =>
+      updateDoc(
+        doc(
+          userDb,
+          "recipes",
+          recipeId,
+          "comments",
+          reactionCommentId
+        ),
+        {
+          dislikesCount: 999999,
+          updatedAt: serverTimestamp(),
+        }
+      )
+  )
+
+  await expectDenied(
+    "49. User cannot edit a soft-deleted comment",
+    () =>
+      updateDoc(
+        doc(
+          userDb,
+          "recipes",
+          recipeId,
+          "comments",
+          deletedCommentId
+        ),
+        {
+          comment: "Trying to restore deleted content",
+          edited: true,
           updatedAt: serverTimestamp(),
         }
       )

@@ -141,7 +141,7 @@ export default function ViewReelDrawer({
           <button
             type="button"
             onClick={handleToggleMute}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition hover:bg-black/55"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-md transition hover:bg-white/10"
             aria-label={isMuted ? "Unmute reel" : "Mute reel"}
           >
             {isMuted ? (
@@ -154,7 +154,7 @@ export default function ViewReelDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition hover:bg-black/55"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-md transition hover:bg-white/10"
             aria-label="Close reel"
           >
             <CloseRoundedIcon sx={{fontSize: 20}} />

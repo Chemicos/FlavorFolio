@@ -56,6 +56,42 @@ service firebase.storage {
         && session.data.expiresAt > request.time.toMillis();
     }
 
+    function validReelVideo() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 200 * 1024 * 1024
+        && request.resource.contentType.matches(
+          'video/(mp4|webm|quicktime)'
+        );
+    }
+
+    function validReelUploadSession(userId, requestId) {
+      let session = firestore.get(
+        /databases/(default)/documents/reelUploadSessions/$(requestId)
+      );
+
+      return session.data.userId == userId
+        && session.data.requestId == requestId
+        && session.data.status == "active"
+        && session.data.expiresAt is number
+        && session.data.expiresAt > request.time.toMillis();
+    }
+
+    function validReelMetadata(userId, requestId) {
+      return request.resource.metadata.userId == userId
+        && request.resource.metadata.requestId == requestId;
+    }
+
+    function canUploadReels(userId) {
+      let user = firestore.get(
+        /databases/(default)/documents/users/$(userId)
+      );
+
+      return user.data
+        .get("restrictions", {})
+        .get("canPostReels", true) != false;
+    }
+
     // =====================================================
     // RECIPE UPLOADS - MAIN IMAGE
     // =====================================================
@@ -126,6 +162,27 @@ service firebase.storage {
         && stepIndex.matches('^(0|[1-9]|[12][0-9])$')
         && validRecipeImage()
         && validRecipeEditSession(userId, requestId);
+
+      allow update, delete: if false;
+    }
+
+    // =====================================================
+    // REEL UPLOADS - VIDEO
+    // =====================================================
+
+    match /reel_uploads/{userId}/{requestId}/video {
+
+      allow get: if signedInAs(userId);
+
+      allow list: if false;
+
+      allow create: if resource == null
+        && signedInAs(userId)
+        && validRequestId(requestId)
+        && validReelVideo()
+        && validReelMetadata(userId, requestId)
+        && validReelUploadSession(userId, requestId)
+        && canUploadReels(userId);
 
       allow update, delete: if false;
     }

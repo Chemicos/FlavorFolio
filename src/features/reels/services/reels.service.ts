@@ -1,12 +1,49 @@
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "@firebase/firestore"
-import { CreateReelInput, CreateReelResult, Reel, ReelMealType, ReelStatus, updateReelDraftInput } from "../types/reel.types"
-import { db, storage } from "../../../firebase-config"
+import { CreateReelInput, CreateReelResult, Reel, ReelMealType, ReelStatus, ReelVisibility, updateReelDraftInput } from "../types/reel.types"
+import { db, functions, storage } from "../../../firebase-config"
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage"
+import { httpsCallable } from "firebase/functions"
+
+interface BeginReelResult {
+  requestId: string
+  day: string
+  uploadPrefix: string
+  expiresAt: number
+  limit: number
+  used: number
+  remaining: number
+}
+
+interface FinalizeReelInput {
+  requestId: string
+  day: string
+  title: string
+  description: string
+  meal: ReelMealType
+  visibility: ReelVisibility
+  videoPath: string
+  durationSeconds: number
+}
+
+const beginReelCallable = httpsCallable<
+  { requestId: string },
+  BeginReelResult
+>(functions, "beginReelCreation")
+
+const finalizeReelCallable = httpsCallable<
+  FinalizeReelInput,
+  { reelId: string; videoUrl: string; status: string }
+>(functions, "finalizeReelCreation")
 
 const MIN_REEL_TITLE_LENGTH = 3
 const MAX_REEL_TITLE_LENGTH = 100
+
+const MIN_REEL_DESCRIPTION_LENGTH = 10
 const MAX_REEL_DESCRIPTION_LENGTH = 500
+
 const MAX_REEL_SIZE_BYTES = 200 * 1024 * 1024
+const MAX_REEL_DURATION_SECONDS = 3600 //1 hour
+
 const ALLOWED_REEL_MEAL_TYPES: ReelMealType[] = ["breakfast", "lunch", "dinner", "dessert", "snack",]
 
 const ALLOWED_REEL_VIDEO_TYPES = [
@@ -17,20 +54,84 @@ const ALLOWED_REEL_VIDEO_TYPES = [
 
 const ALLOWED_REEL_STATUSES: ReelStatus[] = ["published", "pending", "needs_revision", "draft"]
 
-function sanitizeFileName(fileName: string) {
-  return fileName
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-zA-Z0-9._-]/g, "")
-    .toLowerCase()
-}
+// function sanitizeFileName(fileName: string) {
+//   return fileName
+//     .trim()
+//     .replace(/\s+/g, "-")
+//     .replace(/[^a-zA-Z0-9._-]/g, "")
+//     .toLowerCase()
+// }
+
+// function validateCreateReelInput(input: CreateReelInput) {
+//   const title = input.title.trim()
+//   const description = input.description.trim()
+
+//   if (!input.userId) {
+//     throw new Error("You must be signed in to publish a reel.")
+//   }
+
+//   if (!title) {
+//     throw new Error("Reel title is required.")
+//   }
+
+//   if (title.length < MIN_REEL_TITLE_LENGTH) {
+//     throw new Error(
+//       `Title must contain at least ${MIN_REEL_TITLE_LENGTH} characters.`
+//     )
+//   }
+
+//   if (title.length > MAX_REEL_TITLE_LENGTH) {
+//     throw new Error(
+//       `Title cannot exceed ${MAX_REEL_TITLE_LENGTH} characters.`
+//     )
+//   }
+
+//   if (!description) {
+//     throw new Error("Reel description is required.")
+//   }
+
+//   if (description.length > MAX_REEL_DESCRIPTION_LENGTH) {
+//     throw new Error(
+//       `Description cannot exceed ${MAX_REEL_DESCRIPTION_LENGTH} characters.`
+//     )
+//   }
+
+//   if (!input.meal) {
+//     throw new Error("Meal type is required.")
+//   }
+
+//   if (!ALLOWED_REEL_MEAL_TYPES.includes(input.meal)) {
+//     throw new Error("Please select a valid meal type.")
+//   }
+
+//   if (!input.videoFile) {
+//     throw new Error("A video is required.")
+//   }
+
+//   if (!ALLOWED_REEL_VIDEO_TYPES.includes(input.videoFile.type)) {
+//     throw new Error("Please upload an MP4, WebM or MOV video.")
+//   }
+
+//   if (input.videoFile.size > MAX_REEL_SIZE_BYTES) {
+//     throw new Error("The video cannot exceed 200 MB.")
+//   }
+
+//   if (
+//     !Number.isFinite(input.durationSeconds) ||
+//     input.durationSeconds <= 0
+//   ) {
+//     throw new Error("The video duration could not be detected.")
+//   }
+// }
 
 function validateCreateReelInput(input: CreateReelInput) {
   const title = input.title.trim()
   const description = input.description.trim()
 
   if (!input.userId) {
-    throw new Error("You must be signed in to publish a reel.")
+    throw new Error(
+      "You must be signed in to publish a reel."
+    )
   }
 
   if (!title) {
@@ -53,6 +154,12 @@ function validateCreateReelInput(input: CreateReelInput) {
     throw new Error("Reel description is required.")
   }
 
+  if (description.length < MIN_REEL_DESCRIPTION_LENGTH) {
+    throw new Error(
+      `Description must contain at least ${MIN_REEL_DESCRIPTION_LENGTH} characters.`
+    )
+  }
+
   if (description.length > MAX_REEL_DESCRIPTION_LENGTH) {
     throw new Error(
       `Description cannot exceed ${MAX_REEL_DESCRIPTION_LENGTH} characters.`
@@ -67,12 +174,22 @@ function validateCreateReelInput(input: CreateReelInput) {
     throw new Error("Please select a valid meal type.")
   }
 
+  if (!["public", "private"].includes(input.visibility)) {
+    throw new Error("Please select a valid visibility.")
+  }
+
   if (!input.videoFile) {
     throw new Error("A video is required.")
   }
 
   if (!ALLOWED_REEL_VIDEO_TYPES.includes(input.videoFile.type)) {
-    throw new Error("Please upload an MP4, WebM or MOV video.")
+    throw new Error(
+      "Please upload an MP4, WebM or MOV video."
+    )
+  }
+
+  if (input.videoFile.size <= 0) {
+    throw new Error("The video file is empty.")
   }
 
   if (input.videoFile.size > MAX_REEL_SIZE_BYTES) {
@@ -83,7 +200,15 @@ function validateCreateReelInput(input: CreateReelInput) {
     !Number.isFinite(input.durationSeconds) ||
     input.durationSeconds <= 0
   ) {
-    throw new Error("The video duration could not be detected.")
+    throw new Error(
+      "The video duration could not be detected."
+    )
+  }
+
+  if (input.durationSeconds > MAX_REEL_DURATION_SECONDS) {
+    throw new Error(
+      "The video cannot exceed 60 minutes."
+    )
   }
 }
 
@@ -370,72 +495,126 @@ export async function fetchPublicReels(limitCount = 20): Promise<Reel[]> {
   // })
 }
 
-export async function createReel(input: CreateReelInput): Promise<CreateReelResult> {
+// export async function createReel(input: CreateReelInput): Promise<CreateReelResult> {
+//   validateCreateReelInput(input)
+
+//   const reelRef = doc(collection(db, "reels"))
+//   const reelId = reelRef.id
+
+//   const safeFileName = sanitizeFileName(input.videoFile.name) || "reel-video.mp4"
+
+//   const videoStorageRef = ref(storage, `reels/${input.userId}/${reelId}/${Date.now()}-${safeFileName}`)
+
+//   const uploadSnapshot = await uploadBytes(
+//     videoStorageRef,
+//     input.videoFile,
+//     {
+//       contentType: input.videoFile.type,
+//       customMetadata: {
+//         userId: input.userId,
+//         reelId,
+//       },
+//     }
+//   )
+
+//   const videoUrl = await getDownloadURL(uploadSnapshot.ref)
+
+//   await setDoc(reelRef, {
+//     reelId,
+//     userId: input.userId,
+
+//     author: {
+//       userId: input.userId,
+//       username: input.username.trim() || "Unknown",
+//       profileImage: input.userProfileImage || "",
+//     },
+
+//     title: input.title.trim(),
+//     description: input.description.trim(),
+//     meal: input.meal,
+    
+//     videoUrl,
+//     videoFileName: uploadSnapshot.ref.fullPath,
+
+//     thumbnailUrl: "",
+//     durationSeconds: Math.round(input.durationSeconds),
+
+//     visibility: input.visibility,
+
+//     status: "pending",
+//     isPublished: false,
+
+//     likesCount: 0,
+//     commentsCount: 0,
+//     savesCount: 0,
+//     sharesCount: 0,
+//     viewsCount: 0,
+
+//     recipeId: null,
+
+//     createdAt: serverTimestamp(),
+//     updatedAt: serverTimestamp(),
+//     submittedAt: serverTimestamp(),
+//     publishedAt: null,
+//   })
+
+//   return {
+//     reelId,
+//     videoUrl,
+//   }
+// }
+
+export async function createReel(
+  input: CreateReelInput
+): Promise<CreateReelResult> {
+
   validateCreateReelInput(input)
 
-  const reelRef = doc(collection(db, "reels"))
-  const reelId = reelRef.id
+  const requestId = crypto.randomUUID()
 
-  const safeFileName = sanitizeFileName(input.videoFile.name) || "reel-video.mp4"
+  const beginResponse = await beginReelCallable({
+    requestId,
+  })
 
-  const videoStorageRef = ref(storage, `reels/${input.userId}/${reelId}/${Date.now()}-${safeFileName}`)
+  const reservation = beginResponse.data
+
+  const videoPath = `${reservation.uploadPrefix}video`
+
+  const videoStorageRef = ref(
+    storage,
+    videoPath
+  )
 
   const uploadSnapshot = await uploadBytes(
     videoStorageRef,
     input.videoFile,
     {
       contentType: input.videoFile.type,
+
       customMetadata: {
         userId: input.userId,
-        reelId,
+        requestId: reservation.requestId,
       },
     }
   )
 
-  const videoUrl = await getDownloadURL(uploadSnapshot.ref)
-
-  await setDoc(reelRef, {
-    reelId,
-    userId: input.userId,
-
-    author: {
-      userId: input.userId,
-      username: input.username.trim() || "Unknown",
-      profileImage: input.userProfileImage || "",
-    },
+  const finalizeResponse = await finalizeReelCallable({
+    requestId: reservation.requestId,
+    day: reservation.day,
 
     title: input.title.trim(),
     description: input.description.trim(),
+
     meal: input.meal,
-    
-    videoUrl,
-    videoFileName: uploadSnapshot.ref.fullPath,
-
-    thumbnailUrl: "",
-    durationSeconds: Math.round(input.durationSeconds),
-
     visibility: input.visibility,
 
-    status: "pending",
-    isPublished: false,
-
-    likesCount: 0,
-    commentsCount: 0,
-    savesCount: 0,
-    sharesCount: 0,
-    viewsCount: 0,
-
-    recipeId: null,
-
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    submittedAt: serverTimestamp(),
-    publishedAt: null,
+    videoPath: uploadSnapshot.ref.fullPath,
+    durationSeconds: input.durationSeconds,
   })
 
   return {
-    reelId,
-    videoUrl,
+    reelId: finalizeResponse.data.reelId,
+    videoUrl: finalizeResponse.data.videoUrl,
   }
 }
 

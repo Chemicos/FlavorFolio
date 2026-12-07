@@ -5,8 +5,8 @@ interface RecipeGridSkeletonProps {
 function RecipeCardSkeleton() {
   return (
     <div
-    aria-hidden="true"
-    className="relative h-[370px] overflow-hidden rounded-lg border border-white/10 bg-[#111216]"
+        aria-hidden="true"
+        className="relative h-[370px] overflow-hidden rounded-lg border border-white/10 bg-[#111216]"
     >
         {/* Image skeleton */}
         <div className="absolute inset-0 animate-pulse bg-white/[0.055]" />

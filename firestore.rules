@@ -237,17 +237,7 @@ service cloud.firestore {
           isOwner(userId)
           || isAdmin();
 
-        allow create: if
-          isOwner(userId)
-
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.reelId == reelId;
-
-        allow delete: if
-          isOwner(userId)
-          || isAdmin();
-
-        allow update: if false;
+        allow create, update, delete: if false;
       }
 
     // =======================================================
@@ -256,22 +246,11 @@ service cloud.firestore {
     // =======================================================
 
     match /savedReels/{reelId} {
-
       allow read: if
         isOwner(userId)
         || isAdmin();
 
-      allow create: if
-        isOwner(userId)
-
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.reelId == reelId;
-
-      allow delete: if
-        isOwner(userId)
-        || isAdmin();
-
-      allow update: if false;
+      allow create, update, delete: if false;
    }
 
 
@@ -781,6 +760,14 @@ service cloud.firestore {
     }
 
     // =========================================================
+    // REEL UPLOAD SESSIONS - SERVER ONLY
+    // =========================================================
+
+    match /reelUploadSessions/{requestId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
     // RECIPE IMAGE CLEANUP JOBS - SERVER ONLY
     // =========================================================
 
@@ -789,10 +776,14 @@ service cloud.firestore {
     }
 
     // =========================================================
-    // RECIPE SAVE - SERVER ONLY
+    // RECIPE/REEL SAVE - SERVER ONLY
     // =========================================================
 
     match /recipeSaveOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /reelSaveOperations/{requestId} {
       allow read, write: if false;
     }
 
@@ -822,67 +813,72 @@ service cloud.firestore {
     // REELS
     // =========================================================
 
-    match /reels/{reelId} {
+    function canAccessReelComments(reelId) {
+      let reel = get(
+        /databases/$(database)/documents/reels/$(reelId)
+      );
 
-      allow read: if
-        isAuthenticated()
+      return isAuthenticated()
         && (
           isAdmin()
 
-          || resource.data.userId == request.auth.uid
+          || reel.data.userId == request.auth.uid
 
-          || resource.data.visibility == "public"
+          || (
+            reel.data.status == "published"
+            && reel.data.visibility == "public"
+          )
         );
+    }
+    
+    match /reels/{reelId} {
 
+      allow read: if
+      isAuthenticated()
+      && (
+        isAdmin()
 
-      allow create: if
-        canPostReels()
+        || resource.data.userId == request.auth.uid
 
-        && request.resource.data.userId == request.auth.uid
+        || (
+          resource.data.status == "published"
+          && resource.data.visibility == "public"
+        )
+      );
 
-        && request.resource.data.author.userId == request.auth.uid
-
-        && request.resource.data.visibility in [
-          "public",
-          "private"
-        ]
-
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 3
-        && request.resource.data.title.size() <= 100
-
-        && request.resource.data.description is string
-        && request.resource.data.description.size() <= 500
-
-        && request.resource.data.meal in [
-          "breakfast",
-          "lunch",
-          "dinner",
-          "dessert",
-          "snack"
-        ];
-
+      allow create: if false;
 
       /*
        * Reel owner content changes.
        */
       allow update: if
         isAuthenticated()
+
         && resource.data.userId == request.auth.uid
+
         && request.resource.data.userId == resource.data.userId
+
+        && resource.data.status == "published"
+
+        && request.resource.data
+          .diff(resource.data)
+          .affectedKeys()
+          .hasAny(["visibility"])
 
         && request.resource.data
           .diff(resource.data)
           .affectedKeys()
           .hasOnly([
-            "title",
-            "description",
-            "meal",
             "visibility",
-            "thumbnail",
-            "thumbnailUrl",
             "updatedAt"
-          ]);
+          ])
+
+        && request.resource.data.visibility in [
+          "public",
+          "private"
+        ]
+
+        && request.resource.data.updatedAt == request.time;
 
       allow update: if
         isAuthenticated()
@@ -891,17 +887,10 @@ service cloud.firestore {
           .diff(resource.data)
           .affectedKeys()
           .hasOnly([
-           "likesCount",
-           "commentsCount",
-           "savesCount",
-           "sharesCount",
-           "viewsCount",
-           "updatedAt"
+            "sharesCount",
+            "viewsCount",
+            "updatedAt"
           ]);
-
-
-      allow update: if isAdmin();
-
 
       allow delete: if
         isAuthenticated()
@@ -917,22 +906,14 @@ service cloud.firestore {
 
       match /comments/{commentId} {
 
-        allow read: if isAuthenticated();
+        allow read: if canAccessReelComments(reelId);
 
-        allow create: if
-          canComment()
-
-          && request.resource.data.userId == request.auth.uid
-
-          && request.resource.data.comment is string
-
-          && request.resource.data.comment.size() > 0
-
-          && request.resource.data.comment.size() <= 500;
-
+        allow create: if false;
 
         allow update: if
-          isAuthenticated()
+          canAccessReelComments(reelId)
+
+          && canComment()
 
           && resource.data.userId == request.auth.uid
 
@@ -945,15 +926,23 @@ service cloud.firestore {
               "comment",
               "edited",
               "updatedAt"
-            ]);
+            ])
 
+          && request.resource.data.comment is string
 
-        allow delete: if
-          isAuthenticated()
-          && (
-            resource.data.userId == request.auth.uid
-            || isAdmin()
-          );
+          && request.resource.data.comment.size() > 0
+
+          && request.resource.data.comment.size() <= 500
+
+          && request.resource.data.comment.matches(
+            '[\\s\\S]*\\S[\\s\\S]*'
+          )
+
+          && request.resource.data.edited == true
+
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if false;
       }
     }
 

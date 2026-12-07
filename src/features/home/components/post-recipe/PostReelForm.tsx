@@ -221,12 +221,7 @@ export default function PostReelForm({
         } catch (error) {
             console.error("Failed to publish reel:", error)
 
-            const message =
-                error instanceof Error
-                ? error.message
-                : "Failed to publish reel."
-
-            setFormError(message)
+            const message = error instanceof Error ? error.message : "Failed to publish reel."
             showSnackbar(message, "error")
         } finally {
             setIsSubmitting(false)
@@ -589,7 +584,7 @@ export default function PostReelForm({
                     sx={{ color: "var(--accent-text)" }}
                   />
 
-                  Submitting...
+                  Publishing...
                 </>
               ) : completionPercentage < 100 ? (
                 `${completionPercentage}%`
@@ -599,7 +594,7 @@ export default function PostReelForm({
                     sx={{ fontSize: 19 }}
                   />
 
-                  Submit for review
+                  Publish
                 </>
               )}
             </span>

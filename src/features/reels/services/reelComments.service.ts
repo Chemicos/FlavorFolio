@@ -1,6 +1,38 @@
 import { collection, doc, getDoc, onSnapshot, orderBy, query, runTransaction, serverTimestamp } from "@firebase/firestore";
 import { CreateReelCommentInput, DeleteReelCommentInput, ReelComment, ReelCommentAuthor, UpdateReelCommentInput } from "../types/reelComment.types";
-import { db } from "../../../firebase-config";
+import { auth, db, functions } from "../../../firebase-config";
+import { httpsCallable } from "firebase/functions";
+
+interface CreateReelCommentCallableInput {
+  reelId: string
+  requestId: string
+  text: string
+}
+
+interface CreateReelCommentCallableResult {
+  commentId: string
+  alreadyCompleted: boolean
+}
+
+interface DeleteReelCommentCallableInput {
+  reelId: string
+  commentId: string
+}
+
+interface DeleteReelCommentCallableResult {
+  deleted: boolean
+  commentsCount: number
+}
+
+const createReelCommentCallable = httpsCallable<
+  CreateReelCommentCallableInput,
+  CreateReelCommentCallableResult
+>(functions, "createReelComment")
+
+const deleteReelCommentCallable = httpsCallable<
+  DeleteReelCommentCallableInput,
+  DeleteReelCommentCallableResult
+>(functions, "deleteReelComment")
 
 function mapReelCommentDoc(
   reelId: string,
@@ -199,100 +231,138 @@ export function listenToReelComments({
   }
 }
 
+// export async function createReelComment(
+//   input: CreateReelCommentInput
+// ) {
+//   const normalizedText = normalizeReelCommentText(input.text)
+
+//   const reelRef = doc(db, "reels", input.reelId)
+
+//   const commentRef = doc(
+//     collection(db, "reels", input.reelId, "comments")
+//   )
+
+//   await runTransaction(db, async (transaction) => {
+//     const reelSnapshot = await transaction.get(reelRef)
+
+//     if (!reelSnapshot.exists()) {
+//       throw new Error("Reel does not exist.")
+//     }
+
+//     const reelData = reelSnapshot.data()
+//     const currentCommentsCount = Number(
+//       reelData.commentsCount ??
+//         reelData.stats?.commentsCount ??
+//         0
+//     )
+
+//     transaction.set(commentRef, {
+//       reelId: input.reelId,
+//       userId: input.userId,
+//       username: input.username,
+//       profileImage: input.profileImage || "",
+//       comment: normalizedText,
+//       edited: false,
+//       createdAt: serverTimestamp(),
+//       updatedAt: serverTimestamp(),
+//     })
+
+//     transaction.set(
+//       reelRef,
+//       {
+//         commentsCount: currentCommentsCount + 1,
+//         updatedAt: serverTimestamp(),
+//       },
+//       { merge: true }
+//     )
+//   })
+
+//   return commentRef.id
+// }
+
 export async function createReelComment(
   input: CreateReelCommentInput
 ) {
   const normalizedText = normalizeReelCommentText(input.text)
 
-  const reelRef = doc(db, "reels", input.reelId)
-
-  const commentRef = doc(
-    collection(db, "reels", input.reelId, "comments")
-  )
-
-  await runTransaction(db, async (transaction) => {
-    const reelSnapshot = await transaction.get(reelRef)
-
-    if (!reelSnapshot.exists()) {
-      throw new Error("Reel does not exist.")
-    }
-
-    const reelData = reelSnapshot.data()
-    const currentCommentsCount = Number(
-      reelData.commentsCount ??
-        reelData.stats?.commentsCount ??
-        0
+  if (!input.userId || auth.currentUser?.uid !== input.userId) {
+    throw new Error(
+      "You must be signed in to comment."
     )
+  }
 
-    transaction.set(commentRef, {
-      reelId: input.reelId,
-      userId: input.userId,
-      username: input.username,
-      profileImage: input.profileImage || "",
-      comment: normalizedText,
-      edited: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-
-    transaction.set(
-      reelRef,
-      {
-        commentsCount: currentCommentsCount + 1,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    )
+  const result = await createReelCommentCallable({
+    reelId: input.reelId,
+    requestId: crypto.randomUUID(),
+    text: normalizedText,
   })
 
-  return commentRef.id
+  return result.data.commentId
 }
+
+// export async function deleteReelComment(
+//   input: DeleteReelCommentInput
+// ) {
+//   const reelRef = doc(db, "reels", input.reelId)
+
+//   const commentRef = doc( db, "reels", input.reelId, "comments", input.commentId )
+
+//   await runTransaction(db, async (transaction) => {
+//     const reelSnapshot = await transaction.get(reelRef)
+//     const commentSnapshot = await transaction.get(commentRef)
+
+//     if (!reelSnapshot.exists()) {
+//       throw new Error("Reel does not exist.")
+//     }
+
+//     if (!commentSnapshot.exists()) {
+//       throw new Error("Comment does not exist.")
+//     }
+
+//     const commentData = commentSnapshot.data()
+
+//     if (commentData.userId !== input.currentUserId) {
+//       throw new Error("You cannot delete this comment.")
+//     }
+
+//     const reelData = reelSnapshot.data()
+//     const currentCommentsCount = Number(
+//       reelData.commentsCount ??
+//         reelData.stats?.commentsCount ??
+//         0
+//     )
+
+//     transaction.delete(commentRef)
+
+//     transaction.set(
+//       reelRef,
+//       {
+//         commentsCount: Math.max(
+//           0,
+//           currentCommentsCount - 1
+//         ),
+//         updatedAt: serverTimestamp(),
+//       },
+//       { merge: true }
+//     )
+//   })
+// }
 
 export async function deleteReelComment(
   input: DeleteReelCommentInput
 ) {
-  const reelRef = doc(db, "reels", input.reelId)
-
-  const commentRef = doc( db, "reels", input.reelId, "comments", input.commentId )
-
-  await runTransaction(db, async (transaction) => {
-    const reelSnapshot = await transaction.get(reelRef)
-    const commentSnapshot = await transaction.get(commentRef)
-
-    if (!reelSnapshot.exists()) {
-      throw new Error("Reel does not exist.")
-    }
-
-    if (!commentSnapshot.exists()) {
-      throw new Error("Comment does not exist.")
-    }
-
-    const commentData = commentSnapshot.data()
-
-    if (commentData.userId !== input.currentUserId) {
-      throw new Error("You cannot delete this comment.")
-    }
-
-    const reelData = reelSnapshot.data()
-    const currentCommentsCount = Number(
-      reelData.commentsCount ??
-        reelData.stats?.commentsCount ??
-        0
+  if (
+    !input.currentUserId ||
+    auth.currentUser?.uid !== input.currentUserId
+  ) {
+    throw new Error(
+      "You must be signed in to delete comments."
     )
+  }
 
-    transaction.delete(commentRef)
-
-    transaction.set(
-      reelRef,
-      {
-        commentsCount: Math.max(
-          0,
-          currentCommentsCount - 1
-        ),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    )
+  await deleteReelCommentCallable({
+    reelId: input.reelId,
+    commentId: input.commentId,
   })
 }
 

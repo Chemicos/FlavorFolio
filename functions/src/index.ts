@@ -23,6 +23,22 @@ export {
   finalizeRecipeCreation,
 } from "./recipes/createRecipe.function"
 export {
+  beginReelCreation,
+  finalizeReelCreation,
+} from "./reels/createReel.function"
+export {
+  toggleReelLike,
+} from "./reels/toggleReelLike.function"
+export {
+  setReelSaved,
+} from "./reels/setReelSaved.function"
+export {
+  createReelComment,
+} from "./reels/createReelComment.function"
+export {
+  deleteReelComment,
+} from "./reels/deleteReelComment.function"
+export {
   submitRecipeRevision,
 } from "./recipes/submitRecipeRevision.function"
 export {
