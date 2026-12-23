@@ -6,6 +6,7 @@ import { logger } from "firebase-functions"
 import { buildRecipeKeywords } from "../utils/searchKeywords"
 import { addRecipePendingNotificationToTransaction, getAdminUserIds } from "../notifications/recipeNotifications.service"
 import { completeRecipeUploadSession, createRecipeUploadSession } from "./recipeUploadSession.service"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -297,11 +298,7 @@ export const beginRecipeCreation = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError("unauthenticated", "Sign in to create a recipe.")
-      }
+      const userId = requireVerifiedUser(request)
 
       const data = requireObject(request.data)
       const requestId = requireString(data.requestId, "Request ID", 8, 128)
@@ -340,11 +337,7 @@ export const finalizeRecipeCreation = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError("unauthenticated", "Sign in to create a recipe.")
-      }
+      const userId = requireVerifiedUser(request)
 
       const data = requireObject(request.data)
       const requestId = requireString(data.requestId, "Request ID", 8, 128)

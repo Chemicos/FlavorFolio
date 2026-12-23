@@ -1,7 +1,108 @@
 import { addDoc, collection, deleteDoc, doc, documentId, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "@firebase/firestore"
-import { db, storage } from "../../../firebase-config"
+import { auth, db, functions, storage } from "../../../firebase-config"
 import { ChatMessage, Conversation, ConversationParticipant, SharedRecipeMessage, SharedReelMessage } from "../types/messages.types"
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage"
+import { httpsCallable } from "firebase/functions"
+import { resolveStorageUrl } from "../../../utils/resolveStorageItems"
+
+interface ShareReelCallableInput {
+  reelId: string
+  receiverId: string
+  requestId: string
+}
+
+interface ShareReelCallableResult {
+  conversationId: string
+  messageId: string
+  sharesCount: number
+  alreadyCompleted: boolean
+}
+
+const shareReelCallable = httpsCallable<
+  ShareReelCallableInput,
+  ShareReelCallableResult
+>(functions, "shareReel")
+
+interface ShareRecipeCallableInput {
+  recipeId: string
+  receiverId: string
+  requestId: string
+}
+
+interface ShareRecipeCallableResult {
+  conversationId: string
+  messageId: string
+  alreadyCompleted: boolean
+}
+
+const shareRecipeCallable = httpsCallable<
+  ShareRecipeCallableInput,
+  ShareRecipeCallableResult
+>(functions, "shareRecipe")
+
+interface SendMessageCallableInput {
+  conversationId: string
+  receiverId: string
+  text: string
+  requestId: string
+}
+
+interface SendMessageCallableResult {
+  conversationId: string
+  messageId: string
+  alreadyCompleted: boolean
+}
+
+const sendMessageCallable = httpsCallable<
+  SendMessageCallableInput,
+  SendMessageCallableResult
+>(functions, "sendMessage")
+
+interface BeginImageMessageInput {
+  conversationId: string
+  receiverId: string
+  requestId: string
+  text: string
+}
+
+interface BeginImageMessageResult {
+  requestId: string
+  uploadPath: string
+  expiresAt: number
+  status: "active" | "completed"
+}
+
+interface FinalizeImageMessageInput {
+  requestId: string
+  text: string
+}
+
+interface FinalizeImageMessageResult {
+  conversationId: string
+  messageId: string
+  alreadyCompleted: boolean
+}
+
+interface CancelImageMessageResult {
+  cancelled: boolean
+  alreadyCompleted: boolean
+  messageId: string
+}
+
+const beginImageMessageCallable = httpsCallable<
+  BeginImageMessageInput,
+  BeginImageMessageResult
+>(functions, "beginImageMessage")
+
+const finalizeImageMessageCallable = httpsCallable<
+  FinalizeImageMessageInput,
+  FinalizeImageMessageResult
+>(functions, "finalizeImageMessage")
+
+const cancelImageMessageCallable = httpsCallable<
+  { requestId: string },
+  CancelImageMessageResult
+>(functions, "cancelImageMessage")
 
 const FIRESTORE_IN_QUERY_LIMIT = 30
 
@@ -174,82 +275,115 @@ export async function createOrOpenDirectConversation({
     return conversationId
 }
 
+// export async function sendMessage({
+//     conversationId,
+//     senderId,
+//     receiverId,
+//     text,
+// }: {
+//     conversationId: string
+//     senderId: string
+//     receiverId: string
+//     text: string
+// }) {
+//     const cleanText = text.trim()
+
+//     if (!cleanText) return
+
+//     const conversationRef = doc(
+//         db,
+//         "conversations",
+//         conversationId
+//     )
+
+//     const conversationSnap = await getDoc(
+//         conversationRef
+//     )
+
+//     if (!conversationSnap.exists()) {
+//         throw new Error("Conversation not found.")
+//     }
+
+//     const allowed = await canMessageUser(
+//         senderId,
+//         receiverId
+//     )
+
+//     if (!allowed) {
+//         throw new Error(
+//         "You can’t send messages unless you follow each other."
+//         )
+//     }
+
+//     const messageRef = doc(
+//         collection(
+//         db,
+//         "conversations",
+//         conversationId,
+//         "messages"
+//         )
+//     )
+
+//     const batch = writeBatch(db)
+
+//     batch.set(messageRef, {
+//         messageId: messageRef.id,
+//         conversationId,
+//         senderId,
+//         receiverId,
+//         text: cleanText,
+//         type: "text",
+//         isDeleted: false,
+//         createdAt: serverTimestamp(),
+//     })
+
+//     batch.update(conversationRef, {
+//         lastMessage: {
+//         text: cleanText,
+//         senderId,
+//         type: "text",
+//         createdAt: serverTimestamp(),
+//         },
+//         [`unreadCount.${receiverId}`]: increment(1),
+//         updatedAt: serverTimestamp(),
+//     })
+
+//     await batch.commit()
+
+//     return messageRef.id
+// }
+
 export async function sendMessage({
-    conversationId,
-    senderId,
-    receiverId,
-    text,
+  conversationId,
+  senderId,
+  receiverId,
+  text,
+  requestId = crypto.randomUUID(),
 }: {
-    conversationId: string
-    senderId: string
-    receiverId: string
-    text: string
+  conversationId: string
+  senderId: string
+  receiverId: string
+  text: string
+  requestId?: string
 }) {
-    const cleanText = text.trim()
-
-    if (!cleanText) return
-
-    const conversationRef = doc(
-        db,
-        "conversations",
-        conversationId
+  if (!senderId || auth.currentUser?.uid !== senderId) {
+    throw new Error(
+      "You must be signed in to send messages."
     )
+  }
 
-    const conversationSnap = await getDoc(
-        conversationRef
-    )
+  const cleanText = text.trim()
 
-    if (!conversationSnap.exists()) {
-        throw new Error("Conversation not found.")
-    }
+  if (!cleanText) return
 
-    const allowed = await canMessageUser(
-        senderId,
-        receiverId
-    )
+  const result = await sendMessageCallable({
+    conversationId,
+    receiverId,
+    text: cleanText,
+    requestId,
+  })
 
-    if (!allowed) {
-        throw new Error(
-        "You can’t send messages unless you follow each other."
-        )
-    }
-
-    const messageRef = doc(
-        collection(
-        db,
-        "conversations",
-        conversationId,
-        "messages"
-        )
-    )
-
-    const batch = writeBatch(db)
-
-    batch.set(messageRef, {
-        messageId: messageRef.id,
-        conversationId,
-        senderId,
-        receiverId,
-        text: cleanText,
-        type: "text",
-        isDeleted: false,
-        createdAt: serverTimestamp(),
-    })
-
-    batch.update(conversationRef, {
-        lastMessage: {
-        text: cleanText,
-        senderId,
-        type: "text",
-        createdAt: serverTimestamp(),
-        },
-        [`unreadCount.${receiverId}`]: increment(1),
-        updatedAt: serverTimestamp(),
-    })
-
-    await batch.commit()
-
-    return messageRef.id
+  return result.data.messageId
 }
 
 export function subscribeToConversations(
@@ -277,6 +411,89 @@ export function subscribeToConversations(
     )
 }
 
+// async function resolveMessageMediaUrls(
+//     message: ChatMessage
+// ): Promise<ChatMessage> {
+//     if (message.type === "recipe" && message.recipe) {
+//         const image = await resolveStorageUrl(
+//             message.recipe.image
+//         )
+
+//         return {
+//             ...message,
+//             recipe: {
+//                 ...message.recipe,
+//                 image,
+//             },
+//         }
+//     }
+
+//     if (message.type === "reel" && message.reel) {
+//         const [videoUrl, thumbnail] = await Promise.all([
+//             resolveStorageUrl(message.reel.videoUrl),
+//             resolveStorageUrl(message.reel.thumbnail),
+//         ])
+
+//         return {
+//             ...message,
+//             reel: {
+//                 ...message.reel,
+//                 videoUrl,
+//                 thumbnail,
+//             },
+//         }
+//     }
+
+//     return message
+// }
+
+async function resolveMessageMediaUrls(
+  message: ChatMessage
+): Promise<ChatMessage> {
+  if (message.type === "image") {
+    const imageUrl = await resolveStorageUrl(
+      message.imageUrl
+    )
+
+    return {
+      ...message,
+      imageUrl,
+    }
+  }
+
+  if (message.type === "recipe" && message.recipe) {
+    const image = await resolveStorageUrl(
+      message.recipe.image
+    )
+
+    return {
+      ...message,
+      recipe: {
+        ...message.recipe,
+        image,
+      },
+    }
+  }
+
+  if (message.type === "reel" && message.reel) {
+    const [videoUrl, thumbnail] = await Promise.all([
+      resolveStorageUrl(message.reel.videoUrl),
+      resolveStorageUrl(message.reel.thumbnail),
+    ])
+
+    return {
+      ...message,
+      reel: {
+        ...message.reel,
+        videoUrl,
+        thumbnail,
+      },
+    }
+  }
+
+  return message
+}
+
 export function subscribeToConversationMessages(
     conversationId: string,
     callback: (messages: ChatMessage[]) => void,
@@ -288,18 +505,49 @@ export function subscribeToConversationMessages(
         limit(80)
     )
 
-    return onSnapshot(
-        messagesQuery,
-        (snapshot) => {
-            const messages = snapshot.docs.map((docSnap) => ({
-                ...(docSnap.data() as ChatMessage),
-                messageId: docSnap.id,
-            }))
+    let isActive = true
+    let snapshotVersion = 0
 
-            callback(messages)
+    const unsubscribe = onSnapshot(
+        messagesQuery,
+        async (snapshot) => {
+            const currentVersion = ++snapshotVersion
+
+            try {
+                const messages = snapshot.docs.map((docSnap) => ({
+                    ...(docSnap.data() as ChatMessage),
+                    messageId: docSnap.id,
+                }))
+
+                const resolvedMessages = await Promise.all(messages.map(resolveMessageMediaUrls))
+
+                if (!isActive || currentVersion !== snapshotVersion) {
+                    return
+                }
+
+                callback(resolvedMessages)
+            } catch (error) {
+                if (!isActive || currentVersion !== snapshotVersion) {
+                    return
+                }
+
+                onError?.(
+                    error instanceof Error
+                        ? error
+                        : new Error("Failed to load messages.")
+                )
+            }
         },
-        onError
+        (error) => {
+            snapshotVersion++
+            onError?.(error)
+        }
     )
+
+    return () => {
+        isActive = false
+        unsubscribe()
+    }
 }
 
 export async function markConversationAsRead({
@@ -391,293 +639,458 @@ export async function deleteMessage({
     })
 }
 
-function buildMessageImagePath({
-    conversationId,
-    senderId,
-    file,
-}: {
-    conversationId: string
-    senderId: string
-    file: File
-}) {
-    const extension = file.name.split(".").pop() || "jpg"
-    const fileName = `${Date.now()}_${crypto.randomUUID()}.${extension}`
+// function buildMessageImagePath({
+//     conversationId,
+//     senderId,
+//     file,
+// }: {
+//     conversationId: string
+//     senderId: string
+//     file: File
+// }) {
+//     const extension = file.name.split(".").pop() || "jpg"
+//     const fileName = `${Date.now()}_${crypto.randomUUID()}.${extension}`
 
-    return {
-        fileName,
-        path: `conversation_images/${conversationId}/${senderId}/${fileName}`,
-    }
-}
+//     return {
+//         fileName,
+//         path: `conversation_images/${conversationId}/${senderId}/${fileName}`,
+//     }
+// }
+
+// function validateImageFile(file: File) {
+//     const allowedTypes = ["image/jpeg", "image/png", "image/webp"]
+
+//     if (!allowedTypes.includes(file.type)) {
+//         throw new Error("Only JPG, PNG or WEBP images are allowed.")
+//     }
+
+//     const maxSizeMb = 8
+//     const maxSizeBytes = maxSizeMb * 1024 * 1024
+
+//     if (file.size > maxSizeBytes) {
+//         throw new Error(`Image must be smaller than ${maxSizeMb}MB.`)
+//     }
+// }
 
 function validateImageFile(file: File) {
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"]
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ]
 
-    if (!allowedTypes.includes(file.type)) {
-        throw new Error("Only JPG, PNG or WEBP images are allowed.")
-    }
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error(
+      "Only JPG, PNG or WEBP images are allowed."
+    )
+  }
 
-    const maxSizeMb = 8
-    const maxSizeBytes = maxSizeMb * 1024 * 1024
+  if (file.size <= 0) {
+    throw new Error("The selected image is empty.")
+  }
 
-    if (file.size > maxSizeBytes) {
-        throw new Error(`Image must be smaller than ${maxSizeMb}MB.`)
-    }
+  const maxSizeMb = 8
+  const maxSizeBytes = maxSizeMb * 1024 * 1024
+
+  if (file.size > maxSizeBytes) {
+    throw new Error(
+      `Image must be smaller than ${maxSizeMb}MB.`
+    )
+  }
 }
 
 export async function sendImageMessage({
-    conversationId,
-    senderId,
-    receiverId,
-    file,
-    text = "",
+  conversationId,
+  senderId,
+  receiverId,
+  file,
+  text = "",
+  requestId = crypto.randomUUID(),
 }: {
-    conversationId: string
-    senderId: string
-    receiverId: string
-    file: File
-    text?: string
+  conversationId: string
+  senderId: string
+  receiverId: string
+  file: File
+  text?: string
+  requestId?: string
 }) {
-    validateImageFile(file)
-
-    const conversationRef = doc(
-        db,
-        "conversations",
-        conversationId
+  if (!senderId || auth.currentUser?.uid !== senderId) {
+    throw new Error(
+      "You must be signed in to send messages."
     )
+  }
 
-    const conversationSnap = await getDoc(
-        conversationRef
+  validateImageFile(file)
+
+  const cleanText = text.trim()
+
+  if (cleanText.length > 2000) {
+    throw new Error(
+      "Message cannot exceed 2000 characters."
     )
+  }
 
-    if (!conversationSnap.exists()) {
-        throw new Error("Conversation not found.")
-    }
+  const beginResponse = await beginImageMessageCallable({
+    conversationId,
+    receiverId,
+    requestId,
+    text: cleanText,
+  })
 
-    const allowed = await canMessageUser(
-        senderId,
-        receiverId
+  const session = beginResponse.data
+
+  if (session.status === "completed") {
+    return session.requestId
+  }
+
+  try {
+    const storageRef = ref(
+      storage,
+      session.uploadPath
     )
-
-    if (!allowed) {
-        throw new Error(
-        "You can’t send messages unless you follow each other."
-        )
-    }
-
-    const { fileName, path } = buildMessageImagePath({
-        conversationId,
-        senderId,
-        file,
-    })
-
-    const storageRef = ref(storage, path)
 
     await uploadBytes(storageRef, file, {
-        contentType: file.type,
-    })
+      contentType: file.type,
 
-    const imageUrl = await getDownloadURL(storageRef)
-    const cleanText = text.trim()
-
-    const messageRef = doc(
-        collection(
-        db,
-        "conversations",
-        conversationId,
-        "messages"
-        )
-    )
-
-    const batch = writeBatch(db)
-
-    batch.set(messageRef, {
-        messageId: messageRef.id,
-        conversationId,
+      customMetadata: {
         senderId,
-        receiverId,
-        text: cleanText,
-        type: "image",
-        imageUrl,
-        imagePath: path,
-        imageFileName: fileName,
-        isDeleted: false,
-        createdAt: serverTimestamp(),
+        requestId: session.requestId,
+      },
     })
 
-    batch.update(conversationRef, {
-        lastMessage: {
-        text: cleanText || "Sent an image",
-        senderId,
-        type: "image",
-        createdAt: serverTimestamp(),
-        },
-        [`unreadCount.${receiverId}`]: increment(1),
-        updatedAt: serverTimestamp(),
+    const result = await finalizeImageMessageCallable({
+      requestId: session.requestId,
+      text: cleanText,
     })
 
+    return result.data.messageId
+  } catch (error) {
     try {
-        await batch.commit()
-    } catch (error) {
-        try {
-        await deleteObject(storageRef)
-        } catch (cleanupError) {
-        console.error(
-            "Failed to clean up message image:",
-            cleanupError
-        )
-        }
-
-        throw error
-    }
-
-    return messageRef.id
-}
-
-export async function shareRecipeMessage({
-    senderId,
-    receiverId,
-    recipe,
-}: {
-    senderId: string
-    receiverId: string
-    recipe: SharedRecipeMessage
-}) {
-    const allowed = await canMessageUser(
-        senderId,
-        receiverId
-    )
-
-    if (!allowed) {
-        throw new Error(
-        "You can’t share recipes unless you follow each other."
-        )
-    }
-
-    const conversationId =
-        await createOrOpenDirectConversation({
-        currentUserId: senderId,
-        targetUserId: receiverId,
+      const cancelResponse =
+        await cancelImageMessageCallable({
+          requestId: session.requestId,
         })
 
-    const conversationRef = doc(
-        db,
-        "conversations",
-        conversationId
-    )
-
-    const messageRef = doc(
-        collection(
-        db,
-        "conversations",
-        conversationId,
-        "messages"
-        )
-    )
-
-    const batch = writeBatch(db)
-
-    batch.set(messageRef, {
-        messageId: messageRef.id,
-        conversationId,
-        senderId,
-        receiverId,
-        text: "",
-        type: "recipe",
-        recipe,
-        isDeleted: false,
-        createdAt: serverTimestamp(),
-    })
-
-    batch.update(conversationRef, {
-        lastMessage: {
-        text: `Shared a recipe: ${recipe.title}`,
-        senderId,
-        type: "recipe",
-        createdAt: serverTimestamp(),
-        },
-        [`unreadCount.${receiverId}`]: increment(1),
-        updatedAt: serverTimestamp(),
-    })
-
-    await batch.commit()
-
-    return {
-        conversationId,
-        messageId: messageRef.id,
+      if (cancelResponse.data.alreadyCompleted) {
+        return cancelResponse.data.messageId
+      }
+    } catch (cancelError) {
+      console.error(
+        "Failed to cancel image message:",
+        cancelError
+      )
     }
+
+    throw error
+  }
+}
+
+// export async function sendImageMessage({
+//     conversationId,
+//     senderId,
+//     receiverId,
+//     file,
+//     text = "",
+// }: {
+//     conversationId: string
+//     senderId: string
+//     receiverId: string
+//     file: File
+//     text?: string
+// }) {
+//     validateImageFile(file)
+
+//     const conversationRef = doc(
+//         db,
+//         "conversations",
+//         conversationId
+//     )
+
+//     const conversationSnap = await getDoc(
+//         conversationRef
+//     )
+
+//     if (!conversationSnap.exists()) {
+//         throw new Error("Conversation not found.")
+//     }
+
+//     const allowed = await canMessageUser(
+//         senderId,
+//         receiverId
+//     )
+
+//     if (!allowed) {
+//         throw new Error(
+//         "You can’t send messages unless you follow each other."
+//         )
+//     }
+
+//     const { fileName, path } = buildMessageImagePath({
+//         conversationId,
+//         senderId,
+//         file,
+//     })
+
+//     const storageRef = ref(storage, path)
+
+//     await uploadBytes(storageRef, file, {
+//         contentType: file.type,
+//     })
+
+//     const imageUrl = await getDownloadURL(storageRef)
+//     const cleanText = text.trim()
+
+//     const messageRef = doc(
+//         collection(
+//         db,
+//         "conversations",
+//         conversationId,
+//         "messages"
+//         )
+//     )
+
+//     const batch = writeBatch(db)
+
+//     batch.set(messageRef, {
+//         messageId: messageRef.id,
+//         conversationId,
+//         senderId,
+//         receiverId,
+//         text: cleanText,
+//         type: "image",
+//         imageUrl,
+//         imagePath: path,
+//         imageFileName: fileName,
+//         isDeleted: false,
+//         createdAt: serverTimestamp(),
+//     })
+
+//     batch.update(conversationRef, {
+//         lastMessage: {
+//         text: cleanText || "Sent an image",
+//         senderId,
+//         type: "image",
+//         createdAt: serverTimestamp(),
+//         },
+//         [`unreadCount.${receiverId}`]: increment(1),
+//         updatedAt: serverTimestamp(),
+//     })
+
+//     try {
+//         await batch.commit()
+//     } catch (error) {
+//         try {
+//         await deleteObject(storageRef)
+//         } catch (cleanupError) {
+//         console.error(
+//             "Failed to clean up message image:",
+//             cleanupError
+//         )
+//         }
+
+//         throw error
+//     }
+
+//     return messageRef.id
+// }
+
+// export async function shareRecipeMessage({
+//     senderId,
+//     receiverId,
+//     recipe,
+// }: {
+//     senderId: string
+//     receiverId: string
+//     recipe: SharedRecipeMessage
+// }) {
+//     const allowed = await canMessageUser(
+//         senderId,
+//         receiverId
+//     )
+
+//     if (!allowed) {
+//         throw new Error(
+//         "You can’t share recipes unless you follow each other."
+//         )
+//     }
+
+//     const conversationId =
+//         await createOrOpenDirectConversation({
+//         currentUserId: senderId,
+//         targetUserId: receiverId,
+//         })
+
+//     const conversationRef = doc(
+//         db,
+//         "conversations",
+//         conversationId
+//     )
+
+//     const messageRef = doc(
+//         collection(
+//         db,
+//         "conversations",
+//         conversationId,
+//         "messages"
+//         )
+//     )
+
+//     const batch = writeBatch(db)
+
+//     batch.set(messageRef, {
+//         messageId: messageRef.id,
+//         conversationId,
+//         senderId,
+//         receiverId,
+//         text: "",
+//         type: "recipe",
+//         recipe,
+//         isDeleted: false,
+//         createdAt: serverTimestamp(),
+//     })
+
+//     batch.update(conversationRef, {
+//         lastMessage: {
+//         text: `Shared a recipe: ${recipe.title}`,
+//         senderId,
+//         type: "recipe",
+//         createdAt: serverTimestamp(),
+//         },
+//         [`unreadCount.${receiverId}`]: increment(1),
+//         updatedAt: serverTimestamp(),
+//     })
+
+//     await batch.commit()
+
+//     return {
+//         conversationId,
+//         messageId: messageRef.id,
+//     }
+// }
+
+// export async function shareReelMessage({
+//   senderId,
+//   receiverId,
+//   reel,
+// }: {
+//   senderId: string
+//   receiverId: string
+//   reel: SharedReelMessage
+// }) {
+//   const allowed = await canMessageUser(senderId, receiverId)
+
+//   if (!allowed) {
+//     throw new Error(
+//       "You can’t share reels unless you follow each other."
+//     )
+//   }
+
+//   const conversationId =
+//     await createOrOpenDirectConversation({
+//       currentUserId: senderId,
+//       targetUserId: receiverId,
+//     })
+
+//   const conversationRef = doc(db, "conversations", conversationId)
+
+//   const reelRef = doc(db, "reels", reel.reelId)
+
+//   const reelSnapshot = await getDoc(reelRef)
+
+//   if (!reelSnapshot.exists()) {
+//     throw new Error("Reel does not exist.")
+//   }
+
+//   const messageRef = doc(
+//     collection(db, "conversations", conversationId, "messages")
+//   )
+
+//   const batch = writeBatch(db)
+
+//   batch.set(messageRef, {
+//     messageId: messageRef.id,
+//     conversationId,
+//     senderId,
+//     receiverId,
+//     text: "",
+//     type: "reel",
+//     reel,
+//     isDeleted: false,
+//     createdAt: serverTimestamp(),
+//   })
+
+//   batch.update(conversationRef, {
+//     lastMessage: {
+//       text: `Shared a reel: ${reel.title}`,
+//       senderId,
+//       type: "reel",
+//       createdAt: serverTimestamp(),
+//     },
+//     [`unreadCount.${receiverId}`]: increment(1),
+//     updatedAt: serverTimestamp(),
+//   })
+
+//   batch.update(reelRef, {
+//     sharesCount: increment(1),
+//     updatedAt: serverTimestamp(),
+//   })
+
+//   await batch.commit()
+
+//   return {
+//     conversationId,
+//     messageId: messageRef.id,
+//   }
+// }
+
+export async function shareRecipeMessage({
+  senderId,
+  receiverId,
+  recipe,
+  requestId = crypto.randomUUID(),
+}: {
+  senderId: string
+  receiverId: string
+  recipe: SharedRecipeMessage
+  requestId?: string
+}) {
+  if (!senderId || auth.currentUser?.uid !== senderId) {
+    throw new Error(
+      "You must be signed in to share recipes."
+    )
+  }
+
+  const result = await shareRecipeCallable({
+    recipeId: recipe.recipeId,
+    receiverId,
+    requestId,
+  })
+
+  return result.data
 }
 
 export async function shareReelMessage({
   senderId,
   receiverId,
   reel,
+  requestId = crypto.randomUUID(),
 }: {
   senderId: string
   receiverId: string
   reel: SharedReelMessage
+  requestId?: string
 }) {
-  const allowed = await canMessageUser(senderId, receiverId)
-
-  if (!allowed) {
+  if (!senderId || auth.currentUser?.uid !== senderId) {
     throw new Error(
-      "You can’t share reels unless you follow each other."
+      "You must be signed in to share reels."
     )
   }
 
-  const conversationId =
-    await createOrOpenDirectConversation({
-      currentUserId: senderId,
-      targetUserId: receiverId,
-    })
-
-  const conversationRef = doc(db, "conversations", conversationId)
-
-  const reelRef = doc(db, "reels", reel.reelId)
-
-  const reelSnapshot = await getDoc(reelRef)
-
-  if (!reelSnapshot.exists()) {
-    throw new Error("Reel does not exist.")
-  }
-
-  const messageRef = doc(
-    collection(db, "conversations", conversationId, "messages")
-  )
-
-  const batch = writeBatch(db)
-
-  batch.set(messageRef, {
-    messageId: messageRef.id,
-    conversationId,
-    senderId,
+  const result = await shareReelCallable({
+    reelId: reel.reelId,
     receiverId,
-    text: "",
-    type: "reel",
-    reel,
-    isDeleted: false,
-    createdAt: serverTimestamp(),
+    requestId,
   })
 
-  batch.update(conversationRef, {
-    lastMessage: {
-      text: `Shared a reel: ${reel.title}`,
-      senderId,
-      type: "reel",
-      createdAt: serverTimestamp(),
-    },
-    [`unreadCount.${receiverId}`]: increment(1),
-    updatedAt: serverTimestamp(),
-  })
-
-  batch.update(reelRef, {
-    sharesCount: increment(1),
-    updatedAt: serverTimestamp(),
-  })
-
-  await batch.commit()
-
-  return {
-    conversationId,
-    messageId: messageRef.id,
-  }
+  return result.data
 }

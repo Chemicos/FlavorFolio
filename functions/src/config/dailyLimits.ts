@@ -13,6 +13,9 @@ export const DAILY_LIMITS ={
     share: 3,
     block: 5,
     passwordChange: 3,
+    editProfile: 5,
+    changeProfileImage: 3,
+    changeBannerImage: 3,
 } as const
 
 export type RateLimitAction = keyof typeof DAILY_LIMITS

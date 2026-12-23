@@ -3,6 +3,7 @@ import { finalizeDailyAction, RateLimitError, reserveDailyAction } from "../serv
 import { logger } from "firebase-functions"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { getDownloadURL, getStorage } from "firebase-admin/storage"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -110,11 +111,7 @@ export const beginReelCreation = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError("unauthenticated", "Sign in to post reels.")
-      }
+      const userId = requireVerifiedUser(request)
 
       const input = requireObject(request.data)
       const requestId = requireRequestId(input.requestId)
@@ -159,11 +156,7 @@ export const finalizeReelCreation = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError("unauthenticated", "Sign in to post reels.")
-      }
+      const userId = requireVerifiedUser(request)
 
       const input = requireObject(request.data)
 

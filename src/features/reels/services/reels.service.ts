@@ -1,7 +1,8 @@
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "@firebase/firestore"
 import { CreateReelInput, CreateReelResult, Reel, ReelMealType, ReelStatus, ReelVisibility, updateReelDraftInput } from "../types/reel.types"
 import { db, functions, storage } from "../../../firebase-config"
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage"
+import { ref, uploadBytes } from "firebase/storage"
+import { resolveStorageUrl } from "../../../utils/resolveStorageItems"
 import { httpsCallable } from "firebase/functions"
 
 interface BeginReelResult {
@@ -212,6 +213,21 @@ function validateCreateReelInput(input: CreateReelInput) {
   }
 }
 
+async function resolveReelMediaUrls(
+  reel: Reel
+): Promise<Reel> {
+  const [videoUrl, thumbnail] = await Promise.all([
+    resolveStorageUrl(reel.videoUrl),
+    resolveStorageUrl(reel.thumbnail),
+  ])
+
+  return {
+    ...reel,
+    videoUrl,
+    thumbnail,
+  }
+}
+
 function mapReelDoc(docSnap: any): Reel {
   const data = docSnap.data()
 
@@ -356,9 +372,7 @@ async function enrichReelsWithAuthors(reels: Reel[]): Promise<Reel[]> {
 export async function fetchReelById(reelId: string): Promise<Reel | null> {
   if (!reelId) return null
 
-  const reelSnapshot = await getDoc(
-    doc(db, "reels", reelId)
-  )
+  const reelSnapshot = await getDoc(doc(db, "reels", reelId))
 
   if (!reelSnapshot.exists()) {
     return null
@@ -366,7 +380,9 @@ export async function fetchReelById(reelId: string): Promise<Reel | null> {
 
   const reel = mapReelDoc(reelSnapshot)
 
-  const [enrichedReel] = await enrichReelsWithAuthors([reel])
+  const resolvedReel = await resolveReelMediaUrls(reel)
+
+  const [enrichedReel] = await enrichReelsWithAuthors([resolvedReel])
 
   return enrichedReel
 }
@@ -385,44 +401,63 @@ export async function fetchReelsByIds(reelIds: string[]): Promise<Reel[]> {
     .map(mapReelDoc)
     .filter((reel) => Boolean(reel.videoUrl))
 
-  return enrichReelsWithAuthors(reels)
+  const resolvedReels = await Promise.all(
+    reels.map(resolveReelMediaUrls)
+  )
+
+  return enrichReelsWithAuthors(resolvedReels)
 }
 
 
 export async function fetchUserReels(userId: string, status?: ReelStatus): Promise<Reel[]> {
   if (!userId) return []
 
-  const reelsQuery = status ? query(
-    collection(db, "reels"),
-    where("userId", "==", userId),
-    where("status", "==", status),
-    orderBy("createdAt", "desc")
-  ) : query(
-    collection(db, "reels"),
-    where("userId", "==", userId),
-    orderBy("createdAt", "desc")
-  )
+  const reelsQuery = status
+    ? query(
+        collection(db, "reels"),
+        where("userId", "==", userId),
+        where("status", "==", status),
+        orderBy("createdAt", "desc")
+      )
+    : query(
+        collection(db, "reels"),
+        where("userId", "==", userId),
+        orderBy("createdAt", "desc")
+      )
 
   const snapshot = await getDocs(reelsQuery)
 
-  const reels = snapshot.docs.map(mapReelDoc).filter((reel) => Boolean(reel.videoUrl))
+  const reels = snapshot.docs
+    .map(mapReelDoc)
+    .filter((reel) => Boolean(reel.videoUrl))
 
-  return enrichReelsWithAuthors(reels)
+  const resolvedReels = await Promise.all(
+    reels.map(resolveReelMediaUrls)
+  )
+
+  return enrichReelsWithAuthors(resolvedReels)
 }
 
 export async function fetchPublicReels(limitCount = 20): Promise<Reel[]> {
   const reelsQuery = query(
-      collection(db, "reels"),
-      where("status", "==", "published"),
-      where("visibility", "==", "public"),
-      orderBy("createdAt", "desc"),
-      limit(limitCount)
+    collection(db, "reels"),
+    where("status", "==", "published"),
+    where("visibility", "==", "public"),
+    orderBy("createdAt", "desc"),
+    limit(limitCount)
   )
 
   const snapshot = await getDocs(reelsQuery)
-  const reels = snapshot.docs.map(mapReelDoc).filter((reel) => Boolean(reel.videoUrl))
 
-  return enrichReelsWithAuthors(reels)
+  const reels = snapshot.docs
+    .map(mapReelDoc)
+    .filter((reel) => Boolean(reel.videoUrl))
+
+  const resolvedReels = await Promise.all(
+    reels.map(resolveReelMediaUrls)
+  )
+
+  return enrichReelsWithAuthors(resolvedReels)
 
   //   const reels = snapshot.docs.map(mapReelDoc).filter((reel) => Boolean(reel.videoUrl))
 
@@ -614,7 +649,9 @@ export async function createReel(
 
   return {
     reelId: finalizeResponse.data.reelId,
-    videoUrl: finalizeResponse.data.videoUrl,
+    videoUrl: await resolveStorageUrl(
+      finalizeResponse.data.videoUrl
+    ),
   }
 }
 

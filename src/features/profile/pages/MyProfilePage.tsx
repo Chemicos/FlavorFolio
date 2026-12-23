@@ -1,6 +1,4 @@
 import { CircularProgress } from "@mui/material";
-import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded"
-import SmartDisplayRoundedIcon from "@mui/icons-material/SmartDisplayRounded"
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMyProfile } from "../hooks/useMyProfile";
@@ -39,6 +37,7 @@ import { useLikedReels } from "../../reels/hooks/useLikedReels";
 import { useSavedReels } from "../../reels/hooks/useSavedReels";
 import ProfileContentSwitcher from "../components/ProfileContentSwitcher";
 import ReelCommentsSlider from "../../reels/components/ReelCommentsSlider";
+import { FirebaseError } from "firebase/app";
 
 type ProfileContentType = "recipes" | "reels"
 
@@ -832,11 +831,32 @@ export default function MyProfilePage() {
                 onSave={async (payload) => {
                   try {
                     await saveProfile(payload)
+
                     setIsEditingProfile(false)
-                    showSnackbar("Profile updated successfully.", "success")
+
+                    showSnackbar(
+                      "Profile updated successfully.",
+                      "success"
+                    )
                   } catch (error) {
+                    if (
+                      error instanceof FirebaseError &&
+                      [
+                        "functions/resource-exhausted",
+                        "functions/invalid-argument",
+                        "functions/permission-denied",
+                      ].includes(error.code)
+                    ) {
+                      showSnackbar(error.message, "error")
+                      return
+                    }
+
                     console.error("Failed to update profile:", error)
-                    showSnackbar("Failed to update profile. Please try again.", "error")
+
+                    showSnackbar(
+                      "Failed to update profile. Please try again.",
+                      "error"
+                    )
                   }
                 }}
               />

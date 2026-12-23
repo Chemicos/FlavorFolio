@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { logger } from "firebase-functions"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 
 const REGION = "europe-west1"
@@ -26,14 +27,7 @@ export const toggleReelLike = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to like reels."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const reelId = requireReelId(request.data?.reelId)
 

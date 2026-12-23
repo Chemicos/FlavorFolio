@@ -8,7 +8,8 @@ service cloud.firestore {
     // =========================================================
 
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.email_verified == true;
     }
 
     function userExists(userId) {
@@ -47,6 +48,39 @@ service cloud.firestore {
         && request.auth.uid == userId;
     }
 
+    function isVerified() {
+      return isAuthenticated();
+    }
+
+    function isValidSignupProfile(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == false
+
+        && request.resource.data.keys().hasOnly([
+          "userId",
+          "username",
+          "email",
+          "admin",
+          "searchKeywords",
+          "createdAt"
+        ])
+
+        && request.resource.data.userId == request.auth.uid
+
+        && request.resource.data.email == request.auth.token.email
+
+        && request.resource.data.admin == false
+
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 3
+        && request.resource.data.username.size() <= 50
+
+        && request.resource.data.searchKeywords is list
+        && request.resource.data.searchKeywords.size() <= 200
+
+        && request.resource.data.createdAt == request.time;
+    }
 
     // =========================================================
     // USER RESTRICTIONS
@@ -119,10 +153,13 @@ service cloud.firestore {
 
     match /users/{userId} {
 
-      allow read: if isAuthenticated();
+      allow read: if isVerified();
 
       allow create: if
-        isOwner(userId)
+        (
+          isOwner(userId)
+          || isValidSignupProfile(userId)
+        )
 
         && (
           !("userId" in request.resource.data)
@@ -140,6 +177,14 @@ service cloud.firestore {
         )
 
         && (
+          !("stats" in request.resource.data)
+          || (
+            request.resource.data.stats is map
+            && request.resource.data.stats.values().hasOnly([0])
+          )
+        )
+
+        && (
           !("restrictions" in request.resource.data)
           || (
             request.resource.data.restrictions.canPostRecipes != false
@@ -150,7 +195,8 @@ service cloud.firestore {
 
 
       allow update: if
-        isOwner(userId)
+        isVerified()
+        && isOwner(userId)
 
         && request.resource.data
           .diff(resource.data)
@@ -176,7 +222,8 @@ service cloud.firestore {
 
 
       allow update: if
-        isAdmin()
+        isVerified()
+        && isAdmin()
 
         && request.resource.data
           .diff(resource.data)
@@ -185,18 +232,6 @@ service cloud.firestore {
             "restrictions",
             "updatedAt"
           ]);
-
-      allow update: if
-        isAuthenticated()
-
-        && request.resource.data
-          .diff(resource.data)
-          .affectedKeys()
-          .hasOnly([
-            "stats",
-            "updatedAt"
-          ]);
-
 
       /*
        * Account deletion:
@@ -218,8 +253,11 @@ service cloud.firestore {
       match /savedRecipes/{recipeId} {
 
         allow read: if
-          isOwner(userId)
-          || isAdmin();
+          isVerified()
+          && (
+            isOwner(userId)
+            || isAdmin()
+          );
 
         // Only Cloud Functions can modify saved recipes.
         allow create, update, delete: if false;
@@ -234,8 +272,11 @@ service cloud.firestore {
       match /likedReels/{reelId} {
 
         allow read: if
-          isOwner(userId)
-          || isAdmin();
+          isVerified()
+          && (
+            isOwner(userId)
+            || isAdmin()
+          );
 
         allow create, update, delete: if false;
       }
@@ -260,25 +301,9 @@ service cloud.firestore {
       // =======================================================
 
       match /following/{targetUserId} {
-
         allow read: if isAuthenticated();
-
-        allow create: if
-          isOwner(userId)
-          && targetUserId != request.auth.uid
-          && request.resource.data.userId == targetUserId;
-
-        allow delete: if
-          isAuthenticated()
-          && (
-            request.auth.uid == userId
-            || request.auth.uid == targetUserId
-            || isAdmin()
-          );
-
-        allow update: if false;
+        allow create, update, delete: if false;
       }
-
 
       // =======================================================
       // FOLLOWERS
@@ -286,30 +311,9 @@ service cloud.firestore {
       // =======================================================
 
       match /followers/{followerUserId} {
-
         allow read: if isAuthenticated();
-
-        /*
-         * A user creates their own follower record inside
-         * somebody else's account.
-         */
-        allow create: if
-          isAuthenticated()
-          && request.auth.uid == followerUserId
-          && userId != request.auth.uid
-          && request.resource.data.userId == request.auth.uid;
-
-        allow delete: if
-          isAuthenticated()
-          && (
-            request.auth.uid == followerUserId
-            || request.auth.uid == userId
-            || isAdmin()
-          );
-
-        allow update: if false;
+        allow create, update, delete: if false;
       }
-
 
       // =======================================================
       // BLOCKED USERS
@@ -317,21 +321,11 @@ service cloud.firestore {
       // =======================================================
 
       match /blockedUsers/{targetUserId} {
-
         allow read: if
           isOwner(userId)
           || isAdmin();
 
-        allow create: if
-          isOwner(userId)
-          && targetUserId != request.auth.uid
-          && request.resource.data.userId == targetUserId;
-
-        allow delete: if
-          isOwner(userId)
-          || isAdmin();
-
-        allow update: if false;
+        allow create, update, delete: if false;
       }
 
 
@@ -341,33 +335,14 @@ service cloud.firestore {
       // =======================================================
 
       match /blockedBy/{blockerUserId} {
-
         allow read: if
           isOwner(userId)
           || isAdmin();
 
-        /*
-         * A blocks B:
-         *
-         * /users/B/blockedBy/A
-         *
-         * therefore A is the actor.
-         */
-        allow create: if
-          isAuthenticated()
-          && request.auth.uid == blockerUserId
-          && blockerUserId != userId
-          && request.resource.data.userId == blockerUserId;
-
-        allow delete: if
-          isAuthenticated()
-          && (
-            request.auth.uid == blockerUserId
-            || isAdmin()
-          );
-
-        allow update: if false;
+        allow create, update, delete: if false;
       }
+
+
 
 
       // =======================================================
@@ -383,14 +358,22 @@ service cloud.firestore {
 
         // CREATE notification
         allow create: if
-        isAuthenticated()
+          isAuthenticated()
 
-        && request.resource.data.recipientUserId == userId
+          && !notificationId.matches('^follow_.*$')
 
-        && request.resource.data.type is string
+          && !(request.resource.data.type in [
+            "follow",
+            "unfollow",
+            "user_followed"
+          ])
 
-        && (
-          isAdmin()
+          && request.resource.data.recipientUserId == userId
+
+          && request.resource.data.type is string
+
+          && (
+            isAdmin()
 
           || (
             request.resource.data.get("actorUserId", "")
@@ -419,37 +402,6 @@ service cloud.firestore {
             .hasOnly([
               "read",
               "readAt"
-            ]);
-
-
-        // Follow actor can refresh/recreate their existing
-        // deterministic follow notification.
-        allow update: if
-          isAuthenticated()
-
-          && resource.data.type == "user_followed"
-
-          && resource.data.actorUserId == request.auth.uid
-
-          && request.resource.data.type == "user_followed"
-
-          && request.resource.data.actorUserId == request.auth.uid
-
-          && request.resource.data.recipientUserId == userId
-
-          && request.resource.data.recipientUserId
-            == resource.data.recipientUserId
-
-          && request.resource.data
-            .diff(resource.data)
-            .affectedKeys()
-            .hasOnly([
-              "actorUsername",
-              "actorProfileImage",
-              "title",
-              "message",
-              "read",
-              "createdAt"
             ]);
 
         // Rating notification refresh.
@@ -555,14 +507,6 @@ service cloud.firestore {
         allow delete: if
           isOwner(userId)
           || isAdmin()
-
-          // User may remove their deterministic follow notification
-          // when unfollowing.
-          || (
-            isAuthenticated()
-            && userId != request.auth.uid
-            && notificationId == "follow_" + request.auth.uid
-          )
 
           // User may remove their own recipe-save notification
           // when removing a recipe from saved recipes.
@@ -788,6 +732,38 @@ service cloud.firestore {
     }
 
     // =========================================================
+    // RECIPE/REEL SHARE - SERVER ONLY
+    // =========================================================
+
+    match /recipeShareOperations/{requestId} {
+      allow read, write: if false;
+    }
+    
+    match /reelShareOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /messageSendOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /messageUploadSessions/{requestId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Socials - SERVER ONLY
+    // =========================================================
+
+    match /userFollowOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /userBlockOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
     // RECIPE EDIT SESSIONS - CLOUD FUNCTIONS ONLY
     // =========================================================
     match /recipeEditSessions/{requestId} {
@@ -887,7 +863,6 @@ service cloud.firestore {
           .diff(resource.data)
           .affectedKeys()
           .hasOnly([
-            "sharesCount",
             "viewsCount",
             "updatedAt"
           ]);
@@ -1036,45 +1011,11 @@ service cloud.firestore {
       // =======================================================
 
       match /messages/{messageId} {
-
+        
         allow read: if
           isConversationParticipant(conversationId);
 
-
-        allow create: if
-          isConversationParticipant(conversationId)
-
-          && request.resource.data.senderId
-            == request.auth.uid
-
-          && request.resource.data.receiverId
-            != request.auth.uid
-
-          && request.resource.data.senderId
-            in get(
-              /databases/$(database)/documents/conversations/$(conversationId)
-            ).data.participantIds
-
-          && request.resource.data.receiverId
-            in get(
-              /databases/$(database)/documents/conversations/$(conversationId)
-            ).data.participantIds
-
-          && canUsersMessage(
-            request.resource.data.senderId,
-            request.resource.data.receiverId
-          )
-
-          && request.resource.data.type in [
-            "text",
-            "image",
-            "recipe",
-            "reel"
-          ];
-
-
-        allow update: if false;
-
+        allow create, update: if false;
 
         allow delete: if
           isAuthenticated()

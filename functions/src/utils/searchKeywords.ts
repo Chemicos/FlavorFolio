@@ -54,3 +54,16 @@ export function buildRecipeKeywords(recipe: RecipeKeywordInput): string[] {
     ])
   ).slice(0, 100)
 }
+
+export function buildUserKeywords(
+  user: Record<string, unknown>
+): string[] {
+  return Array.from(
+    new Set([
+      ...normalize(user.username),
+      ...normalize(user.firstName),
+      ...normalize(user.lastName),
+      ...normalize(user.email),
+    ])
+  ).slice(0, 100)
+}

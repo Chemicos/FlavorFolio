@@ -9,7 +9,8 @@ export type RateLimitReservation = {
 }
 
 export type CompletedAction = {
-  action: RateLimitAction
+  action: RateLimitAction,
+  additionalActions?: RateLimitAction[],
   completedAt: number
 }
 
@@ -404,5 +405,113 @@ export async function cancelDailyAction({
     performWrites?.(transaction)
 
     transaction.set(dayRef, data)
+  })
+}
+
+export async function executeDailyActions<T>({
+  userId,
+  actions,
+  requestId,
+  readCompleted,
+  perform,
+}: {
+  userId: string
+  actions: RateLimitAction[]
+  requestId: string
+  readCompleted: (transaction: Transaction) => Promise<T | null>
+  perform: (transaction: Transaction, day: string) => Promise<T>
+}): Promise<T> {
+  validateIdentifiers(userId, requestId)
+
+  if (
+    !actions.length ||
+    new Set(actions).size !== actions.length ||
+    actions.some(
+      (action) =>
+        !Object.prototype.hasOwnProperty.call(
+          DAILY_LIMITS,
+          action
+        )
+    )
+  ) {
+    throw new RateLimitError(
+      "invalid-request",
+      "Invalid rate limit actions."
+    )
+  }
+
+  const now = Date.now()
+  const day = getUtcDay(now)
+  const dayRef = getDayReference(userId, day)
+
+  return getFirestore().runTransaction(async (transaction) => {
+    const previousResult = await readCompleted(transaction)
+
+    if (previousResult !== null) {
+      return previousResult
+    }
+
+    const snapshot = await transaction.get(dayRef)
+
+    const data = normalizeDocument(
+      snapshot.data() as DailyRateLimitDocument | undefined
+    )
+
+    removeExpiredReservations(data, now)
+
+    if (
+      Object.prototype.hasOwnProperty.call(
+        data.completed,
+        requestId
+      ) ||
+      Object.prototype.hasOwnProperty.call(
+        data.reservations,
+        requestId
+      )
+    ) {
+      throw new RateLimitError(
+        "invalid-request",
+        "Request ID belongs to another operation."
+      )
+    }
+
+    for (const action of actions) {
+      const usage = getUsage(data, action)
+
+      if (usage.used >= usage.limit) {
+        const actionLabels: Partial<
+          Record<RateLimitAction, string>
+        > = {
+          message: "messaging",
+          share: "recipe sharing",
+          shareReel: "reel sharing",
+          editProfile: "profile editing",
+        }
+
+        const label = actionLabels[action] ?? action
+
+        throw new RateLimitError(
+          "limit-exceeded",
+          `You've reached your daily ${label} limit (${usage.limit}). Try again tomorrow.`
+        )
+      }
+    }
+
+    const result = await perform(transaction, day)
+
+    for (const action of actions) {
+      data.counts[action] =
+        (data.counts[action] ?? 0) + 1
+    }
+
+    data.completed[requestId] = {
+      action: actions[0],
+      additionalActions: actions.slice(1),
+      completedAt: now,
+    }
+
+    transaction.set(dayRef, data)
+
+    return result
   })
 }

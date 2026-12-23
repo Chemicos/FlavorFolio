@@ -71,7 +71,16 @@ export default function SignInForm() {
         setLoading(true)
         try {
             await setPersistence(auth, getSelectedPersistence())
-            await signInWithEmailAndPassword(auth, email, password)
+            const credential = await signInWithEmailAndPassword(
+                auth,
+                email.trim(),
+                password
+            )
+
+            if (!credential.user.emailVerified) {
+                navigate("/verify-email", { replace: true })
+                return
+            }
 
             sessionStorage.setItem("authFeedback", JSON.stringify({
                 type: "success",
@@ -95,7 +104,12 @@ export default function SignInForm() {
         setGoogleLoading(true)
         try {
             await setPersistence(auth, getSelectedPersistence())
-            await signInWithPopup(auth, provider)
+            const credential = await signInWithPopup(auth, provider)
+
+            if (!credential.user.emailVerified) {
+                navigate("/verify-email", { replace: true })
+                return
+            }
 
             sessionStorage.setItem(
                 "authFeedback",

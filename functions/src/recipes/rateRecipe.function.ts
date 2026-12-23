@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { logger } from "firebase-functions"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 
@@ -37,14 +38,7 @@ export const rateRecipe = onCall(
   },
   async (request): Promise<RateRecipeResult> => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to rate recipes."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const input = request.data as Partial<RateRecipeInput> | null
 

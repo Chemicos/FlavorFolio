@@ -3,6 +3,7 @@ import { finalizeDailyAction, RateLimitError, reserveDailyAction } from "../serv
 import { logger } from "firebase-functions"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { addRecipeResubmittedNotificationToTransaction } from "./recipeRevisionNotifications.service"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 
@@ -74,14 +75,7 @@ export const submitRecipeRevision = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to submit a recipe."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const input = request.data
 

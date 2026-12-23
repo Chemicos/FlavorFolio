@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { logger } from "firebase-functions"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 
@@ -35,14 +36,7 @@ export const setRecipeCommentReaction = onCall(
   },
   async (request): Promise<ReactionResult> => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to react to comments."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const input = request.data
 

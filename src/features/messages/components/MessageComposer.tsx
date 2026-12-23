@@ -4,6 +4,7 @@ import SendRoundedIcon from "@mui/icons-material/SendRounded"
 
 import { useRef, useState } from "react"
 import { sendImageMessage, sendMessage } from "../services/messages.service"
+import { useSnackbar } from "../../../components/layout/SnackbarProvider"
 
 interface MessageComposerProps {
   conversationId: string
@@ -20,6 +21,7 @@ export default function MessageComposer({
   disabled = false,
   disabledReason,
 }: MessageComposerProps) {
+  const { showSnackbar } = useSnackbar()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   
@@ -111,6 +113,14 @@ export default function MessageComposer({
       })
 
       resetTextarea()
+    } catch (error) {
+      console.error("Failed to send message:", error)
+
+      const message = error instanceof Error
+        ? error.message
+        : "Unable to send message."
+
+      showSnackbar(message, "error")
     } finally {
       setIsSending(false)
     }
@@ -157,7 +167,8 @@ export default function MessageComposer({
         <textarea
           ref={textareaRef}
           value={text}
-          disabled={disabled}
+          disabled={disabled || isSending}
+          maxLength={2000}
           onChange={handleTextChange}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {

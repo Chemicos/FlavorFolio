@@ -39,6 +39,9 @@ export {
   deleteReelComment,
 } from "./reels/deleteReelComment.function"
 export {
+  shareReel
+} from "./reels/shareReel.function"
+export {
   submitRecipeRevision,
 } from "./recipes/submitRecipeRevision.function"
 export {
@@ -59,6 +62,9 @@ export {
   createRecipeComment,
 } from "./recipes/createRecipeComment.function"
 export {
+  shareRecipe,
+} from "./recipes/shareRecipe.function"
+export {
   createRecipeReply,
 } from "./recipes/createRecipeReply.function"
 export {
@@ -74,4 +80,27 @@ export {
 export {
   cleanupAbandonedRecipeUploads,
 } from "./recipes/cleanupAbandonedRecipeUploads.function";
+
+export {
+  sendMessage,
+} from "./messages/sendMessage.function"
+export {
+  beginImageMessage,
+  finalizeImageMessage,
+  cancelImageMessage,
+} from "./messages/sendImageMessage.functions"
 setGlobalOptions({maxInstances: 10});
+
+export {
+  setUserFollowed,
+} from "./social/setUserFollowed.function"
+export {
+  setUserBlocked,
+} from "./social/setUserBlocked.function"
+
+export {
+  editProfile,
+} from "./users/editProfile.function"
+export {
+  syncProfileIdentity,
+} from "./users/syncProfileIdentity.function"

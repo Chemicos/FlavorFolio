@@ -5,6 +5,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { createRecipeEditSession, getRecipeEditSessionRef, RecipeEditSession } from "./recipeEditSession.service"
 import { getDownloadURL, getStorage } from "firebase-admin/storage"
 import { buildRecipeKeywords } from "../utils/searchKeywords"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 
@@ -91,14 +92,7 @@ export const beginRecipeEdit = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to edit a recipe."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const data = requireObject(request.data)
 
@@ -502,14 +496,7 @@ export const finalizeRecipeEdit = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to edit a recipe."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const data = requireObject(request.data)
       const recipeId = requireId(data.recipeId, "Recipe ID")

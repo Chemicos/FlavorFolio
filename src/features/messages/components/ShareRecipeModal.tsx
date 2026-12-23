@@ -9,6 +9,7 @@ import { useMutualFollowers } from "../hooks/useMutualFollowers"
 import { shareRecipeMessage, shareReelMessage } from "../services/messages.service"
 import { AnimatePresence, motion } from "motion/react"
 import { CircularProgress } from "@mui/material"
+import { useSnackbar } from "../../../components/layout/SnackbarProvider"
 
 interface ShareRecipeModalProps {
     isOpen: boolean
@@ -27,6 +28,8 @@ export default function ShareRecipeModal({
     onClose,
     onShared,
 }: ShareRecipeModalProps) {
+    const { showSnackbar } = useSnackbar()
+
     const [search, setSearch] = useState("")
     const [sendingToUserId, setSendingToUserId] = useState<string | null>(null)
 
@@ -59,10 +62,7 @@ export default function ShareRecipeModal({
         onClose()
     }
 
-    const handleShare = async (
-        receiverId: string,
-        username: string
-    ) => {
+    const handleShare = async ( receiverId: string, username: string ) => {
         if (
             !currentUserId ||
             sendingToUserId ||
@@ -93,6 +93,14 @@ export default function ShareRecipeModal({
 
             setSearch("")
             onClose()
+        } catch (error) {
+            console.error("Failed to share content:", error)
+
+            const message = error instanceof Error
+                ? error.message
+                : `Unable to share ${contentType}.`
+
+            showSnackbar(message, "error")
         } finally {
             setSendingToUserId(null)
         }

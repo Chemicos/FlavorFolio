@@ -39,6 +39,7 @@ import ReelCommentModal from "../../reels/components/ReelCommentModal"
 import { useLikedReels } from "../../reels/hooks/useLikedReels"
 import { useSavedReels } from "../../reels/hooks/useSavedReels"
 import ReelCommentsSlider from "../../reels/components/ReelCommentsSlider"
+import { FirebaseError } from "firebase/app"
 
 export default function UserProfilePage() {
   const navigate = useNavigate()
@@ -377,7 +378,16 @@ export default function UserProfilePage() {
       )
     } catch (error) {
       console.error("Failed to toggle follow:", error)
-      showSnackbar("Failed to update follow status. Please try again.", "error")
+
+      if (error instanceof FirebaseError && error.code === "functions/resource-exhausted") {
+        showSnackbar(error.message, "error")
+        return
+      }
+
+      showSnackbar(
+        "Failed to update follow status. Please try again.",
+        "error"
+      )
     } finally {
       setIsFollowLoading(false)
     }
@@ -799,7 +809,16 @@ export default function UserProfilePage() {
       showSnackbar(`${profile.username} has been blocked.`, "success")
     } catch (error) {
       console.error("Failed to update block status:", error)
-      showSnackbar("Failed to update block status. Please try again.", "error")
+
+      if (error instanceof FirebaseError && error.code === "functions/resource-exhausted") {
+        showSnackbar(error.message, "error")
+        return
+      }
+
+      showSnackbar(
+        "Failed to update block status. Please try again.",
+        "error"
+      )
     } finally {
       setIsBlockLoading(false)
     }

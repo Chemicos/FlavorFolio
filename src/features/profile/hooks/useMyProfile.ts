@@ -61,7 +61,9 @@ export function useMyProfile() {
     }, [])
 
     const saveProfile = async (payload: UpdateMyProfilePayload) => {
-        if (!userId) return
+        if (!userId) {
+            throw new Error("You must be signed in to edit your profile.")
+        }
 
         setIsProfileSaving(true)
 

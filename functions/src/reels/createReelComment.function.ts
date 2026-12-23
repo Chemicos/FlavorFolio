@@ -7,6 +7,7 @@ import {
   RateLimitError,
   reserveDailyAction,
 } from "../services/rateLimiter.service"
+import { requireVerifiedUser } from "../utils/requireVerifiedUser"
 
 const REGION = "europe-west1"
 const MAX_COMMENT_LENGTH = 500
@@ -52,14 +53,7 @@ export const createReelComment = onCall(
   },
   async (request) => {
     try {
-      const userId = request.auth?.uid
-
-      if (!userId) {
-        throw new HttpsError(
-          "unauthenticated",
-          "Sign in to comment."
-        )
-      }
+      const userId = requireVerifiedUser(request)
 
       const reelId = requireId(
         request.data?.reelId,

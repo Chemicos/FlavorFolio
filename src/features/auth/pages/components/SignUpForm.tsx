@@ -8,7 +8,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import Button from "@mui/material/Button"
 import PasswordStrength from "./PasswordStrength.js"
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
+import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from "firebase/auth"
 import { auth, db } from "../../../../firebase-config.js"
 import { doc, serverTimestamp, setDoc } from "@firebase/firestore"
 import { buildUserKeywords } from "../../../../utils/searchKeywords.js"
@@ -69,21 +69,70 @@ export default function SignUpForm() {
     const passwordsMatch = confirm.length === 0 ? true : password === confirm
     const confirmOk = confirm.length > 0 && passwordsMatch
 
-    const usernameOk = username.trim().length >= 3
+    const usernameOk = username.trim().length >= 3 && username.trim().length <= 50
     const emailOk = isValidEmail(email)
 
     const isFormValid = usernameOk && emailOk && passwordOk && confirmOk && !loading
 
+    // const handleSignUp = async (e: { preventDefault: () => void }) => {
+    //     e.preventDefault()
+    //     if (loading) return
+
+    //     setLoading(true)
+    //     try {
+    //         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
+
+    //         const user = cred.user
+    //         await updateProfile( user, {displayName: username.trim() })
+
+    //         await setDoc(doc(db, "users", user.uid), {
+    //             userId: user.uid,
+    //             username: username.trim(),
+    //             email: user.email,
+    //             admin: false,
+    //             searchKeywords: buildUserKeywords({
+    //                 username: username.trim()
+    //             }),
+    //             createdAt: serverTimestamp(),
+    //         })
+
+    //         sessionStorage.setItem("authFeedback", JSON.stringify({
+    //             type: "success",
+    //             message: "Your account has been created successfully."
+    //         }))
+
+    //         setUsername("")
+    //         setEmail("")
+    //         setPassword("")
+    //         setConfirm("")
+
+    //         navigate("/home")
+    //     } catch (err) {
+    //         console.error(err)
+    //     } finally {
+    //         setLoading(false)
+    //     }
+    // }
+
     const handleSignUp = async (e: { preventDefault: () => void }) => {
         e.preventDefault()
-        if (loading) return
+
+        if (!isFormValid) return
 
         setLoading(true)
+
         try {
-            const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
+            const cred = await createUserWithEmailAndPassword(
+                auth,
+                email.trim(),
+                password
+            )
 
             const user = cred.user
-            await updateProfile( user, {displayName: username.trim() })
+
+            await updateProfile(user, {
+                displayName: username.trim()
+            })
 
             await setDoc(doc(db, "users", user.uid), {
                 userId: user.uid,
@@ -96,19 +145,21 @@ export default function SignUpForm() {
                 createdAt: serverTimestamp(),
             })
 
-            sessionStorage.setItem("authFeedback", JSON.stringify({
-                type: "success",
-                message: "Your account has been created successfully."
-            }))
+            let emailSent = true
 
-            setUsername("")
-            setEmail("")
-            setPassword("")
-            setConfirm("")
+            try {
+                await sendEmailVerification(user)
+            } catch (error) {
+                emailSent = false
+                console.error("Failed to send verification email:", error)
+            }
 
-            navigate("/home")
-        } catch (err) {
-            console.error(err)
+            navigate("/verify-email", {
+                replace: true,
+                state: { emailSent },
+            })
+        } catch (error) {
+            console.error("Failed to create account:", error)
         } finally {
             setLoading(false)
         }

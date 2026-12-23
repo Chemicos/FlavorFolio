@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, increment, onSnapshot, query, serverTimestamp, writeBatch } from "@firebase/firestore"
-import { db } from "../../../firebase-config"
+import { auth, db, functions } from "../../../firebase-config"
 import { addFollowNotificationToBatch, deleteFollowNotificationFromBatch } from "../../notifications/services/notifications.service"
+import { httpsCallable } from "firebase/functions"
 
 export type ProfileConnectionType = "followers" | "following"
 
@@ -96,14 +97,107 @@ export function subscribeToMyFollowingUserIds({
   )
 }
 
+interface SetUserFollowedInput {
+  targetUserId: string
+  followed: boolean
+  requestId: string
+}
+
+interface SetUserFollowedResult {
+  targetUserId: string
+  isFollowing: boolean
+  changed: boolean
+  alreadyCompleted: boolean
+}
+
+const setUserFollowedCallable = httpsCallable<
+  SetUserFollowedInput,
+  SetUserFollowedResult
+>(functions, "setUserFollowed")
+
+// export async function toggleProfileFollow({
+//   currentUserId,
+//   targetUserId,
+//   isCurrentlyFollowing,
+//   currentUsername,
+//   currentProfileImage,
+//   targetUsername,
+//   targetProfileImage,
+// }: {
+//   currentUserId: string
+//   targetUserId: string
+//   isCurrentlyFollowing: boolean
+//   currentUsername: string
+//   currentProfileImage: string
+//   targetUsername: string
+//   targetProfileImage: string
+// }) {
+//   const currentFollowingRef = doc(db, "users", currentUserId, "following", targetUserId)
+//   const targetFollowerRef = doc(db, "users", targetUserId, "followers", currentUserId)
+
+//   const currentUserRef = doc(db, "users", currentUserId)
+//   const targetUserRef = doc(db, "users", targetUserId)
+
+//   const batch = writeBatch(db)
+
+//   if (isCurrentlyFollowing) {
+//     batch.delete(currentFollowingRef)
+//     batch.delete(targetFollowerRef)
+
+//     batch.update(currentUserRef, {
+//       "stats.followingCount": increment(-1),
+//     })
+
+//     batch.update(targetUserRef, {
+//       "stats.followersCount": increment(-1),
+//     })
+
+//     deleteFollowNotificationFromBatch(batch, {
+//       recipientUserId: targetUserId,
+//       actorUserId: currentUserId,
+//     })
+
+//     await batch.commit()
+//     return false
+//   }
+
+//   batch.set(currentFollowingRef, {
+//     userId: targetUserId,
+//     username: targetUsername,
+//     profileImageUrl: targetProfileImage,
+//     followedAt: serverTimestamp(),
+//   })
+
+//   batch.set(targetFollowerRef, {
+//     userId: currentUserId,
+//     username: currentUsername,
+//     profileImageUrl: currentProfileImage,
+//     followedAt: serverTimestamp(),
+//   })
+
+//   batch.update(currentUserRef, {
+//     "stats.followingCount": increment(1),
+//   })
+
+//   batch.update(targetUserRef, {
+//     "stats.followersCount": increment(1),
+//   })
+
+//   addFollowNotificationToBatch(batch, {
+//     recipientUserId: targetUserId,
+//     actorUserId: currentUserId,
+//     actorUsername: currentUsername,
+//     actorProfileImage: currentProfileImage,
+//   })
+
+//   await batch.commit()
+//   return true
+// }
+
 export async function toggleProfileFollow({
   currentUserId,
   targetUserId,
   isCurrentlyFollowing,
-  currentUsername,
-  currentProfileImage,
-  targetUsername,
-  targetProfileImage,
 }: {
   currentUserId: string
   targetUserId: string
@@ -112,65 +206,16 @@ export async function toggleProfileFollow({
   currentProfileImage: string
   targetUsername: string
   targetProfileImage: string
-}) {
-  const currentFollowingRef = doc(db, "users", currentUserId, "following", targetUserId)
-  const targetFollowerRef = doc(db, "users", targetUserId, "followers", currentUserId)
-
-  const currentUserRef = doc(db, "users", currentUserId)
-  const targetUserRef = doc(db, "users", targetUserId)
-
-  const batch = writeBatch(db)
-
-  if (isCurrentlyFollowing) {
-    batch.delete(currentFollowingRef)
-    batch.delete(targetFollowerRef)
-
-    batch.update(currentUserRef, {
-      "stats.followingCount": increment(-1),
-    })
-
-    batch.update(targetUserRef, {
-      "stats.followersCount": increment(-1),
-    })
-
-    deleteFollowNotificationFromBatch(batch, {
-      recipientUserId: targetUserId,
-      actorUserId: currentUserId,
-    })
-
-    await batch.commit()
-    return false
+}): Promise<boolean> {
+  if (auth.currentUser?.uid !== currentUserId) {
+    throw new Error("Invalid authenticated user.")
   }
 
-  batch.set(currentFollowingRef, {
-    userId: targetUserId,
-    username: targetUsername,
-    profileImageUrl: targetProfileImage,
-    followedAt: serverTimestamp(),
+  const result = await setUserFollowedCallable({
+    targetUserId,
+    followed: !isCurrentlyFollowing,
+    requestId: crypto.randomUUID(),
   })
 
-  batch.set(targetFollowerRef, {
-    userId: currentUserId,
-    username: currentUsername,
-    profileImageUrl: currentProfileImage,
-    followedAt: serverTimestamp(),
-  })
-
-  batch.update(currentUserRef, {
-    "stats.followingCount": increment(1),
-  })
-
-  batch.update(targetUserRef, {
-    "stats.followersCount": increment(1),
-  })
-
-  addFollowNotificationToBatch(batch, {
-    recipientUserId: targetUserId,
-    actorUserId: currentUserId,
-    actorUsername: currentUsername,
-    actorProfileImage: currentProfileImage,
-  })
-
-  await batch.commit()
-  return true
+  return result.data.isFollowing
 }

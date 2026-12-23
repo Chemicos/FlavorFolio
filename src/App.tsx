@@ -2,7 +2,7 @@ import Home from './features/home/pages/Home'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import Login from './features/auth/pages/Login'
 import { useEffect, useState } from 'react'
-import { onAuthStateChanged } from 'firebase/auth'
+import { onIdTokenChanged } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { auth } from './firebase-config'
 import PendingRecipesPage from './features/recipe-review/pages/PendingRecipesPage'
@@ -19,57 +19,104 @@ import ReelsPage from './features/reels/pages/ReelsPage'
 import PresenceHeartbeat from './features/messages/components/PresenceHeartbeat'
 import AppThemeController from './features/account-settings/components/AppThemeController'
 import AppLayout from './AppLayout'
+import VerifyEmailPage from './features/auth/pages/VerifyEmailPage'
 
 function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [isEmailVerified, setIsEmailVerified] = useState(false)
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+    const unsubscribe = onIdTokenChanged(auth, currentUser => {
       setUser(currentUser)
+      setIsEmailVerified(currentUser?.emailVerified === true)
     })
-    
+
     return () => unsubscribe()
   }, [])
 
+const redirectPath = !user
+  ? "/"
+  : isEmailVerified
+    ? "/home"
+    : "/verify-email"
+
   return (
     <>
-      <AppThemeController />
-    
+      {user && isEmailVerified && <AppThemeController />}
+
       {user === undefined ? (
         <div className="min-h-screen bg-[var(--bg-primary)] transition-colors duration-200" />
-      ): (
-      <Router>
-        <PresenceHeartbeat currentUserId={user?.uid} />
-        
-          <Routes>
-            <Route path='/' element={user ? <Navigate replace to="/home" /> : <Login />} />
+      ) : (
+        <Router>
+          {user && isEmailVerified && (
+            <PresenceHeartbeat currentUserId={user.uid} />
+          )}
 
-            {user && (
+          <Routes>
+            <Route
+              path="/"
+              element={
+                user
+                  ? <Navigate replace to={redirectPath} />
+                  : <Login />
+              }
+            />
+
+            <Route
+              path="/login"
+              element={
+                user
+                  ? <Navigate replace to={redirectPath} />
+                  : <Login />
+              }
+            />
+
+            <Route
+              path="/register"
+              element={
+                user
+                  ? <Navigate replace to={redirectPath} />
+                  : <Login />
+              }
+            />
+
+            <Route
+              path="/verify-email"
+              element={
+                !user
+                  ? <Navigate replace to="/" />
+                  : isEmailVerified
+                    ? <Navigate replace to="/home" />
+                    : <VerifyEmailPage />
+              }
+            />
+
+            {user && isEmailVerified && (
               <Route element={<AppLayout />}>
-                <Route path='/home' element={<Home />} />
-                <Route path='/reels' element={<ReelsPage />} />
-                <Route path='/pending' element={<PendingRecipesPage />} />
-                <Route path='/needs-revision' element={<NeedsRevisionPage />} />
-                <Route path='/profile' element={<MyProfilePage />} />
-                <Route path='/users/:userId' element={<UserProfilePage />} />
-                <Route path='/settings' element={<AccountSettingsPage />} />
-                <Route path='/admin/dashboard' element={<AdminDashboardPage />} />
-                <Route path='/admin/recipes' element={<AdminRecipesPage />} />
-                <Route path='/admin/users' element={<AdminUsersPage />} />
-                <Route path='/admin/reports' element={<AdminReportsPage />} />
-                <Route path='/messages' element={<MessagesPage />} />
-                <Route path='/messages/:conversationId' element={<MessagesPage />} />
+                <Route path="/home" element={<Home />} />
+                <Route path="/reels" element={<ReelsPage />} />
+                <Route path="/pending" element={<PendingRecipesPage />} />
+                <Route path="/needs-revision" element={<NeedsRevisionPage />} />
+                <Route path="/profile" element={<MyProfilePage />} />
+                <Route path="/users/:userId" element={<UserProfilePage />} />
+                <Route path="/settings" element={<AccountSettingsPage />} />
+                <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+                <Route path="/admin/recipes" element={<AdminRecipesPage />} />
+                <Route path="/admin/users" element={<AdminUsersPage />} />
+                <Route path="/admin/reports" element={<AdminReportsPage />} />
+                <Route path="/messages" element={<MessagesPage />} />
+                <Route path="/messages/:conversationId" element={<MessagesPage />} />
               </Route>
             )}
 
-            {!user && (
-              <Route path='*' element={<Navigate replace to="/" />} />
-            )}
+            <Route
+              path="*"
+              element={<Navigate replace to={redirectPath} />}
+            />
           </Routes>
-      </Router>
+        </Router>
       )}
     </>
-
   )
 }
 

@@ -1,8 +1,9 @@
 import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch } from "@firebase/firestore"
-import { db, storage } from "../../../firebase-config"
+import { auth, db, functions, storage } from "../../../firebase-config"
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage"
 import { buildRecipeKeywords, buildUserKeywords } from "../../../utils/searchKeywords"
 import { ProfileVisibility } from "../../account-settings/services/privacy.service"
+import { httpsCallable } from "firebase/functions"
 
 export interface UserRestrictions {
   canPostRecipes: boolean
@@ -81,6 +82,58 @@ export function normalizeUserPreferences(value: any): UserPreferences {
   }
 }
 
+// export async function updateMyProfile({
+//   userId,
+//   payload,
+// }: {
+//   userId: string
+//   payload: UpdateMyProfilePayload
+// }) {
+//   if (!userId) throw new Error("User id is required.")
+
+//   const userRef = doc(db, "users", userId)
+//   const userSnap = await getDoc(userRef)
+
+//   if (!userSnap.exists()) {
+//     throw new Error("User profile not found.")
+//   }
+
+//   const userData = userSnap.data()
+//   const nextUsername = payload.username.trim()
+
+//   await updateDoc(userRef, {
+//     firstName: payload.firstName.trim(),
+//     lastName: payload.lastName.trim(),
+//     username: nextUsername,
+//     bio: payload.bio.trim(),
+//     userDescription: payload.bio.trim(),
+//     location: payload.location.trim(),
+//     website: payload.website.trim(),
+//     searchKeywords: buildUserKeywords({
+//       ...userData,
+//       firstName: payload.firstName,
+//       lastName: payload.lastName,
+//       username: payload.username,
+//       bio: payload.bio,
+//       userDescription: payload.bio,
+//       location: payload.location,
+//       website: payload.website,
+//       email: userData.email || "",
+//     }),
+//     updatedAt: serverTimestamp(),
+//   })
+
+//   try {
+//     await propagateUserProfileIdentity({
+//       userId,
+//       username: nextUsername,
+//       profileImage: userData.profileImage || "",
+//     })  
+//   } catch (error) {
+//     console.error("Failed to propagate profile identity:", error)
+//   }
+// }
+
 export async function updateMyProfile({
   userId,
   payload,
@@ -88,49 +141,28 @@ export async function updateMyProfile({
   userId: string
   payload: UpdateMyProfilePayload
 }) {
-  if (!userId) throw new Error("User id is required.")
-
-  const userRef = doc(db, "users", userId)
-  const userSnap = await getDoc(userRef)
-
-  if (!userSnap.exists()) {
-    throw new Error("User profile not found.")
+  if (!userId || auth.currentUser?.uid !== userId) {
+    throw new Error("You must be signed in to edit your profile.")
   }
 
-  const userData = userSnap.data()
-  const nextUsername = payload.username.trim()
+  const editProfile = httpsCallable<
+    {
+      requestId: string
+      profile: UpdateMyProfilePayload
+    },
+    {
+      updated: boolean
+      usernameChanged: boolean
+      alreadyCompleted: boolean
+    }
+  >(functions, "editProfile")
 
-  await updateDoc(userRef, {
-    firstName: payload.firstName.trim(),
-    lastName: payload.lastName.trim(),
-    username: nextUsername,
-    bio: payload.bio.trim(),
-    userDescription: payload.bio.trim(),
-    location: payload.location.trim(),
-    website: payload.website.trim(),
-    searchKeywords: buildUserKeywords({
-      ...userData,
-      firstName: payload.firstName,
-      lastName: payload.lastName,
-      username: payload.username,
-      bio: payload.bio,
-      userDescription: payload.bio,
-      location: payload.location,
-      website: payload.website,
-      email: userData.email || "",
-    }),
-    updatedAt: serverTimestamp(),
+  const response = await editProfile({
+    requestId: crypto.randomUUID(),
+    profile: payload,
   })
 
-  try {
-    await propagateUserProfileIdentity({
-      userId,
-      username: nextUsername,
-      profileImage: userData.profileImage || "",
-    })  
-  } catch (error) {
-    console.error("Failed to propagate profile identity:", error)
-  }
+  return response.data
 }
 
 async function propagateUserProfileIdentity({

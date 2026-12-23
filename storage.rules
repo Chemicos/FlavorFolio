@@ -3,8 +3,13 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    function signedInAs(userId) {
+    function isVerified() {
       return request.auth != null
+      && request.auth.token.email_verified == true;
+    }
+
+    function signedInAs(userId) {
+      return isVerified()
         && request.auth.uid == userId;
     }
 
@@ -92,12 +97,76 @@ service firebase.storage {
         .get("canPostReels", true) != false;
     }
 
+    function isPublishedReelVideo(userId, requestId) {
+      let reel = firestore.get(
+        /databases/(default)/documents/reels/$(requestId)
+      );
+
+      return reel.data.userId == userId
+        && reel.data.status == "published"
+        && reel.data.visibility == "public"
+        && reel.data.videoFileName ==
+          "reel_uploads/" + userId + "/" + requestId + "/video";
+    }
+
+    function validMessageImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches(
+          'image/(jpeg|png|webp)'
+        );
+    }
+
+    function validMessageUploadSession(senderId, requestId) {
+      let session = firestore.get(
+        /databases/(default)/documents/messageUploadSessions/$(requestId)
+      );
+
+      return session.data.senderId == senderId
+        && session.data.requestId == requestId
+        && session.data.status == "active"
+        && session.data.expiresAt is number
+        && session.data.expiresAt > request.time.toMillis()
+        && session.data.uploadPath ==
+          "message_uploads/" + senderId + "/" + requestId + "/image";
+    }
+
+    function validMessageImageMetadata(senderId, requestId) {
+      return request.resource.metadata.senderId == senderId
+        && request.resource.metadata.requestId == requestId;
+    }
+
+    function canAccessCompletedMessageImage(senderId, requestId) {
+      let session = firestore.get(
+        /databases/(default)/documents/messageUploadSessions/$(requestId)
+      );
+
+      let message = firestore.get(
+        /databases/(default)/documents/conversations/$(session.data.conversationId)/messages/$(requestId)
+      );
+
+      return isVerified()
+        && session.data.senderId == senderId
+        && session.data.requestId == requestId
+        && session.data.status == "completed"
+        && (
+          request.auth.uid == session.data.senderId
+          || request.auth.uid == session.data.receiverId
+        )
+        && message.data.type == "image"
+        && message.data.senderId == senderId
+        && message.data.receiverId == session.data.receiverId
+        && message.data.imagePath ==
+          "message_uploads/" + senderId + "/" + requestId + "/image";
+    }
+
     // =====================================================
     // RECIPE UPLOADS - MAIN IMAGE
     // =====================================================
 
     match /recipe_uploads/{userId}/{requestId}/main/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       allow create: if resource == null
@@ -115,7 +184,7 @@ service firebase.storage {
     // =====================================================
 
     match /recipe_uploads/{userId}/{requestId}/steps/{stepIndex}/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       allow create: if resource == null
@@ -134,7 +203,7 @@ service firebase.storage {
     // =====================================================
 
     match /recipe_edit_uploads/{userId}/{requestId}/main/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       allow create: if resource == null
@@ -152,7 +221,7 @@ service firebase.storage {
     // =====================================================
 
     match /recipe_edit_uploads/{userId}/{requestId}/steps/{stepIndex}/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       allow create: if resource == null
@@ -172,7 +241,11 @@ service firebase.storage {
 
     match /reel_uploads/{userId}/{requestId}/video {
 
-      allow get: if signedInAs(userId);
+      allow get: if signedInAs(userId)
+        || (
+          isVerified()
+          && isPublishedReelVideo(userId, requestId)
+        );
 
       allow list: if false;
 
@@ -187,12 +260,35 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    match /message_uploads/{senderId}/{requestId}/image {
+
+      allow get: if
+        isVerified()
+        && canAccessCompletedMessageImage(senderId, requestId);
+
+      allow list: if false;
+
+      allow create: if
+        resource == null
+        && signedInAs(senderId)
+        && validRequestId(requestId)
+        && validMessageImage()
+        && validMessageImageMetadata(senderId, requestId)
+        && validMessageUploadSession(senderId, requestId);
+
+      allow update: if false;
+
+      allow delete: if
+        signedInAs(senderId)
+        && canAccessCompletedMessageImage(senderId, requestId);
+    }
+
     // =====================================================
     // LEGACY RECIPE IMAGES
     // =====================================================
 
     match /recipe_images/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       // New uploads must use the Cloud Functions workflow.
@@ -204,7 +300,7 @@ service firebase.storage {
     // =====================================================
 
     match /cooking_steps_images/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isVerified();
       allow list: if false;
 
       allow create, update, delete: if false;
