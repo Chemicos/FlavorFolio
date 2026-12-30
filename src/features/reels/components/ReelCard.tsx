@@ -8,6 +8,7 @@ import ReelActions from "./ReelActions"
 import { useNavigate } from "react-router-dom"
 import { auth } from "../../../firebase-config"
 import { useState } from "react"
+import ReelMoreMenu from "./ReelMoreMenu"
 
 interface ReelCardProps {
   reel: Reel
@@ -26,6 +27,8 @@ interface ReelCardProps {
     isSaved: boolean,
     savesCount: number
   ) => void
+  canDeleteAnyReel?: boolean
+  onDeleteReel?: (reel: Reel) => void
 }
 
 export default function ReelCard({
@@ -37,6 +40,8 @@ export default function ReelCard({
   onShareClick,
   onLikeStateChange,
   onSaveStateChange,
+  canDeleteAnyReel = false,
+  onDeleteReel,
 }: ReelCardProps) {
   const navigate = useNavigate()
 
@@ -100,17 +105,27 @@ export default function ReelCard({
           </div>
         </button>
 
-        <button 
-          type="button"
-          onClick={handleToggleMute}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-md transition hover:bg-white/10"
-        >
-          {isMuted ? (
-            <VolumeOffRoundedIcon sx={{fontSize: 20}} />
-          ) : (
-            <VolumeUpRoundedIcon sx={{fontSize: 20}} />
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={isMuted ? "Unmute reel" : "Mute reel"}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-md transition hover:bg-white/10"
+          >
+              {isMuted ? (
+                  <VolumeOffRoundedIcon sx={{ fontSize: 20 }} />
+              ) : (
+                  <VolumeUpRoundedIcon sx={{ fontSize: 20 }} />
+              )}
+          </button>
+
+          <ReelMoreMenu
+              reel={reel}
+              currentUserId={currentUserId}
+              canDeleteAnyReel={canDeleteAnyReel}
+              onDelete={onDeleteReel}
+          />
+        </div>
       </header>
 
       <ReelActions 

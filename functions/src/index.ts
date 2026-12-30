@@ -1,12 +1,3 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * import {onCall} from "firebase-functions/v2/https";
- * import {onDocumentWritten} from "firebase-functions/v2/firestore";
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
-
 import { getApps, initializeApp } from "firebase-admin/app";
 import {setGlobalOptions} from "firebase-functions";
 // import {onRequest} from "firebase-functions/https";
@@ -23,9 +14,15 @@ export {
   finalizeRecipeCreation,
 } from "./recipes/createRecipe.function"
 export {
+  deleteRecipe,
+} from "./recipes/deleteRecipe.function"
+export {
   beginReelCreation,
   finalizeReelCreation,
 } from "./reels/createReel.function"
+export {
+  deleteReel
+} from "./reels/deleteReel.function"
 export {
   toggleReelLike,
 } from "./reels/toggleReelLike.function"
@@ -104,3 +101,13 @@ export {
 export {
   syncProfileIdentity,
 } from "./users/syncProfileIdentity.function"
+export {
+  beginProfileImageUpload,
+  finalizeProfileImageUpload,
+  cleanupProfileImages,
+} from "./users/profileImages.function"
+
+export {
+  cleanupDeletedContent,
+  retryContentDeletionJobs,
+} from "./content/contentDeletion.functions"

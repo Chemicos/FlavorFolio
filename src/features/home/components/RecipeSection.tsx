@@ -186,8 +186,8 @@ export default function RecipeSection({
         ) : recipes.length === 0 ? (
             <div className="flex min-h-[360px] w-full items-center justify-center">
                 <div className="w-full max-w-[520px] text-center">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                        <TuneIcon sx={{ fontSize: 22 }} />
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-secondary)]">
+                        <TuneIcon />
                     </div>
 
                     <h3 className="mt-5 text-lg font-bold text-[var(--text-primary)]">

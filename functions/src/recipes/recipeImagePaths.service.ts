@@ -14,15 +14,19 @@ export function resolveRecipeImagePath(
   if (typeof value !== "string") return null
 
   const path = value.trim()
+
   if (!path) return null
 
-  if (path.startsWith("recipe_uploads/")) {
-    const validMain =
-      /^recipe_uploads\/[^/]+\/[^/]+\/main\/[^/]+$/
+  const validMain =
+    /^(recipe_uploads|recipe_edit_uploads)\/[^/]+\/[^/]+\/main\/[a-zA-Z0-9._-]+$/
 
-    const validStep =
-      /^recipe_uploads\/[^/]+\/[^/]+\/steps\/\d+\/[^/]+$/
+  const validStep =
+    /^(recipe_uploads|recipe_edit_uploads)\/[^/]+\/[^/]+\/steps\/\d+\/[a-zA-Z0-9._-]+$/
 
+  if (
+    path.startsWith("recipe_uploads/") ||
+    path.startsWith("recipe_edit_uploads/")
+  ) {
     return (
       type === "main"
         ? validMain.test(path)
@@ -61,7 +65,11 @@ export function collectRecipeImagePaths(
 
   if (mainPath) paths.add(mainPath)
 
-  for (const step of recipe.cookingSteps ?? []) {
+  for (const step of (
+    Array.isArray(recipe.cookingSteps)
+      ? recipe.cookingSteps
+      : []
+  )) {
     const stepPath = resolveRecipeImagePath(
       step.imageFileName,
       "step"

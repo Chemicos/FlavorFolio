@@ -327,7 +327,7 @@ export default function ProfileReelGrid({
 }: ProfileReelGridProps) {
   if (!reels.length) {
     return (
-      <div className="mt-6 flex min-h-[280px] flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] px-6 text-center">
+      <div className="mt-6 flex min-h-[280px] flex-col items-center justify-center px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--text-muted)]">
           <PlayArrowRoundedIcon sx={{fontSize: 30}} />
         </div>

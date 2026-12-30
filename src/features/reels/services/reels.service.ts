@@ -213,7 +213,7 @@ function validateCreateReelInput(input: CreateReelInput) {
   }
 }
 
-async function resolveReelMediaUrls(
+export async function resolveReelMediaUrls(
   reel: Reel
 ): Promise<Reel> {
   const [videoUrl, thumbnail] = await Promise.all([
@@ -778,4 +778,24 @@ export async function requestReelRevision(reelId: string, reason: string) {
 
     updatedAt: serverTimestamp(),
   })
+}
+
+export async function deleteReel(
+  reelId: string
+) {
+  const deleteReelCallable = httpsCallable<
+    { reelId: string },
+    {
+      contentId: string
+      jobId: string
+      status: string
+      alreadyRequested: boolean
+    }
+  >(functions, "deleteReel")
+
+  const result = await deleteReelCallable({
+    reelId,
+  })
+
+  return result.data
 }

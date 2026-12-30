@@ -161,7 +161,7 @@ export default function GlobalSearchBar() {
     return (
         <div
             ref={wrapperRef}
-            className="relative w-full max-w-[620px]"
+            className="relative w-full max-w-[420px]"
             onBlur={(event) => {
                 const nextFocusedElement = event.relatedTarget as Node | null
 

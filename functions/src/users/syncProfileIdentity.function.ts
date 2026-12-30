@@ -17,12 +17,14 @@ async function syncCollection({
   query,
   userRef,
   username,
+  profileImage,
   getUpdates,
   afterPage,
 }: {
   query: Query
   userRef: DocumentReference
   username: string
+  profileImage: string
   getUpdates: (data: DocumentData) => DocumentData | null
   afterPage?: (ids: string[]) => Promise<boolean>
 }): Promise<boolean> {
@@ -44,7 +46,8 @@ async function syncCollection({
 
       if (
         !userSnap.exists ||
-        userSnap.data()?.username !== username
+        userSnap.data()?.username !== username ||
+        (userSnap.data()?.profileImage || "") !== profileImage
       ) {
         return null
       }
@@ -119,6 +122,26 @@ export const syncProfileIdentity = onDocumentCreated(
     const userRef = db.collection("users").doc(userId)
 
     try {
+      const currentUserSnap = await userRef.get()
+
+      const profileImage = currentUserSnap.data()?.profileImage || ""
+
+      if (
+        !currentUserSnap.exists ||
+        currentUserSnap.data()?.username !== username ||
+        (
+          typeof job.profileImage === "string" &&
+          job.profileImage !== profileImage
+        )
+      ) {
+        await jobRef.update({
+          status: "superseded",
+          completedAt: FieldValue.serverTimestamp(),
+        })
+
+        return
+      }
+
       const completed = await syncCollection({
         query: db
           .collection("recipes")
@@ -126,6 +149,7 @@ export const syncProfileIdentity = onDocumentCreated(
 
         userRef,
         username,
+        profileImage,
 
         getUpdates: (recipe) => {
           const searchKeywords = buildRecipeKeywords({
@@ -137,12 +161,12 @@ export const syncProfileIdentity = onDocumentCreated(
           if (
             recipe.user === username &&
             recipe.author?.username === username &&
+            (recipe.author?.profileImage || "") === profileImage &&
             (
               !("authorUsername" in recipe) ||
               recipe.authorUsername === username
             ) &&
-            JSON.stringify(recipe.searchKeywords ?? []) ===
-              JSON.stringify(searchKeywords)
+            JSON.stringify(recipe.searchKeywords ?? []) === JSON.stringify(searchKeywords)
           ) {
             return null
           }
@@ -150,6 +174,7 @@ export const syncProfileIdentity = onDocumentCreated(
           return {
             user: username,
             "author.username": username,
+            "author.profileImage": profileImage,
 
             ...(
               "authorUsername" in recipe
@@ -173,19 +198,23 @@ export const syncProfileIdentity = onDocumentCreated(
 
               userRef,
               username,
+              profileImage,
 
               getUpdates: (comment) => {
                 if (
                   comment.isDeleted === true ||
-                  comment.username === username
+                  (
+                    comment.username === username &&
+                    (comment.profileImage || "") === profileImage
+                  )
                 ) {
                   return null
                 }
 
                 return {
                   username,
-                  authorIdentityUpdatedAt:
-                    FieldValue.serverTimestamp(),
+                  profileImage,
+                  authorIdentityUpdatedAt: FieldValue.serverTimestamp(),
                 }
               },
             })

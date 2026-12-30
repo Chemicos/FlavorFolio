@@ -93,6 +93,17 @@ export function useReels(limitCount = 20) {
         []
     )
 
+    const removeReelFromFeed = useCallback(
+        (reelId: string) => {
+            setReels((previous) =>
+                previous.filter(
+                    (reel) => reel.reelId !== reelId
+                )
+            )
+        },
+        []
+    )
+
     return {
         reels,
         isLoading,
@@ -100,5 +111,6 @@ export function useReels(limitCount = 20) {
         updateReelCommentsCount,
         updateReelLikesCount,
         updateReelSavesCount,
+        removeReelFromFeed,
     }
 }

@@ -538,8 +538,12 @@ export function listenToRecipeComments(
         onChange(rootComments)
     },
     (error) => {
+        if (onError) {
+            onError(error)
+            return
+        }
+
         console.error("Error listening to recipe comments:", error)
-        onError?.(error)
     })
 }
 

@@ -5,6 +5,8 @@ import { ProfileRecipeDocument } from "./profileRecipes.service"
 import { db } from "../../../firebase-config"
 import { ProfileVisibility } from "../../account-settings/services/privacy.service"
 import { Reel } from "../../reels/types/reel.types"
+import { resolveStorageImage } from "../../../utils/resolveStorageItems"
+import { resolveReelMediaUrls } from "../../reels/services/reels.service"
 
 function getDateMs(value: any) {
   if (!value) return 0
@@ -74,15 +76,15 @@ function mapUserProfileData(
   }
 }
 
-function mapPublicProfileRecipe(
+async function mapPublicProfileRecipe(
   docId: string,
   data: ProfileRecipeDocument
-): ProfileRecipeGridItem {
+): Promise<ProfileRecipeGridItem> {
   return {
     id: data.recipeId || docId,
     userId: data.userId || "",
     title: data.title || "Untitled recipe",
-    image: data.image || "",
+    image: await resolveStorageImage(data.image),
     meal: data.meal || "Meal",
     difficulty: data.difficulty || "Easy",
     durationMinutes: Number(data.durationMinutes || 0),
@@ -147,10 +149,12 @@ export async function fetchUserPublicRecipes(
 
   const snapshot = await getDocs(recipesQuery)
 
-  return snapshot.docs.map((docSnap) =>
-    mapPublicProfileRecipe(
-      docSnap.id,
-      docSnap.data() as ProfileRecipeDocument
+  return Promise.all(
+    snapshot.docs.map((docSnap) =>
+      mapPublicProfileRecipe(
+          docSnap.id,
+          docSnap.data() as ProfileRecipeDocument
+      )
     )
   )
 }
@@ -202,7 +206,7 @@ export async function fetchUserPublicReels(userId: string): Promise<Reel[]> {
 
   const snapshot = await getDocs(reelsQuery)
 
-  return snapshot.docs.map((docSnap): Reel => {
+  const reels = snapshot.docs.map((docSnap): Reel => {
     const data = docSnap.data()
 
     return {
@@ -243,4 +247,8 @@ export async function fetchUserPublicReels(userId: string): Promise<Reel[]> {
       revisionReason: data.revisionReason,
     }
   })
+
+  return Promise.all(
+    reels.map(resolveReelMediaUrls)
+  )
 }

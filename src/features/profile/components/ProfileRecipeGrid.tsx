@@ -96,9 +96,9 @@ function formatDuration(minutes: number) {
 
 function ProfileRecipeEmptyState() {
   return (
-    <div className="mt-8 flex min-h-[280px] flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] px-6 text-center transition-colors">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-secondary)]">
-        <RestaurantRoundedIcon sx={{ fontSize: 28 }} />
+    <div className="mt-8 flex min-h-[280px] flex-col items-center justify-center px-6 text-center transition-colors">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-secondary)]">
+        <RestaurantRoundedIcon />
       </div>
 
       <h3 className="mt-5 text-lg font-semibold text-[var(--text-primary)]">

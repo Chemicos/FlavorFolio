@@ -950,7 +950,7 @@ export default function UserProfilePage() {
                   }
                 />
                 { canViewRecipes && !hasBlockedRelationship && (
-                  <div className="sticky top-16 z-40 bg-[var(--bg-primary)] pb-5 pt-2 transition-colors">
+                  <div className="sticky top-16 z-40 bg-[var(--bg-primary)] pb-5 pt-5 transition-colors">
                     <ProfileContentSwitcher 
                       value={contentType}
                       onChange={handleContentTypeChange}

@@ -40,6 +40,7 @@ import { doc, onSnapshot } from "@firebase/firestore"
 import { db } from "../../../../firebase-config"
 import { useDismissibleLayer } from "../../../../hooks/useDismissibleLayer"
 import { useUserCapabilities } from "../../../../components/permissions/UserCapabilitiesContext"
+import { useSnackbar } from "../../../../components/layout/SnackbarProvider"
 
 interface ViewRecipeDrawerProps {
     recipe: Recipe,
@@ -122,6 +123,10 @@ export default function ViewRecipeDrawer({
 
     const [isDeleteRecipeDialogOpen, setIsDeleteRecipeDialogOpen] = useState(false)
     const [isDeletingRecipe, setIsDeletingRecipe] = useState(false)
+    const [isRecipeDeleted, setIsRecipeDeleted] = useState(false)
+    
+    const { showSnackbar } = useSnackbar()
+    const unavailableRecipeHandledRef = useRef<string | null>(null)
 
     const isRecipePublic = recipe.status === "published"
     const showInteractions = isRecipePublic
@@ -189,7 +194,42 @@ export default function ViewRecipeDrawer({
         onError: handleImageError,
     } = useImageLoaded(recipe.image)
 
-    const {comments, isLoadingComments} = useRecipeComments(recipe.recipeId)
+    const {
+        comments,
+        isLoadingComments,
+        commentsError,
+        isRecipeUnavailable,
+        stopListening,
+        restartListening,
+    } = useRecipeComments(
+        recipeId,
+        !isDeletingRecipe && !isRecipeDeleted
+    )
+    
+    useEffect(() => {
+        if (
+            !isRecipeUnavailable ||
+            isDeletingRecipe ||
+            isRecipeDeleted ||
+            unavailableRecipeHandledRef.current === recipeId
+        ) {
+            return
+        }
+
+        unavailableRecipeHandledRef.current = recipeId
+
+        showSnackbar("This recipe is no longer available.", "error")
+
+        onClose()
+    }, [
+        recipeId,
+        isRecipeUnavailable,
+        isDeletingRecipe,
+        isRecipeDeleted,
+        showSnackbar,
+        onClose,
+    ])
+
     const {restrictions} = useUserCapabilities()
     const canComment = restrictions.canComment
     const pendingReactionIdsRef = useRef<Set<string>>(new Set())
@@ -207,11 +247,28 @@ export default function ViewRecipeDrawer({
     }, [comments])
 
     useEffect(() => {
-        if (!recipe.recipeId) return
-        if (isLoadingComments) return
+        if (
+            !recipeId ||
+            isLoadingComments ||
+            commentsError ||
+            isRecipeUnavailable ||
+            isDeletingRecipe ||
+            isRecipeDeleted
+        ) {
+            return
+        }
 
-        onCommentStateChange(recipe.recipeId, totalLiveCommentsCount)
-    }, [recipe.recipeId, totalLiveCommentsCount, isLoadingComments, onCommentStateChange])
+        onCommentStateChange(recipeId, totalLiveCommentsCount)
+    }, [
+        recipeId,
+        totalLiveCommentsCount,
+        isLoadingComments,
+        commentsError,
+        isRecipeUnavailable,
+        isDeletingRecipe,
+        isRecipeDeleted,
+        onCommentStateChange,
+    ])
     
     useEffect(() => {   
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -691,23 +748,57 @@ export default function ViewRecipeDrawer({
         }))
     }
 
+    // const handleConfirmDeleteRecipe = async () => {
+    //     if (!currentUser || !recipe.recipeId || isDeletingRecipe) return
+
+    //     try {
+    //         setIsDeletingRecipe(true)
+
+    //         await deleteRecipe({
+    //             recipeId: recipe.recipeId,
+    //             currentUser,
+    //         })
+
+    //         onDeleteRecipe(recipe.recipeId)
+    //     } catch (error) {
+    //         console.error("Failed to delete recipe:", error)
+    //     } finally {
+    //         setIsDeletingRecipe(false)
+    //         setIsDeleteRecipeDialogOpen(false)
+    //     }
+    // }
+
     const handleConfirmDeleteRecipe = async () => {
-        if (!currentUser || !recipe.recipeId || isDeletingRecipe) return
+        if (
+            !currentUser ||
+            !recipeId ||
+            isDeletingRecipe ||
+            isRecipeDeleted
+        ) {
+            return
+        }
+
+        setIsDeletingRecipe(true)
+        stopListening()
 
         try {
-            setIsDeletingRecipe(true)
-
             await deleteRecipe({
-                recipeId: recipe.recipeId,
+                recipeId,
                 currentUser,
             })
 
-            onDeleteRecipe(recipe.recipeId)
+            setIsRecipeDeleted(true)
+            setIsDeleteRecipeDialogOpen(false)
+
+            onDeleteRecipe(recipeId)
         } catch (error) {
             console.error("Failed to delete recipe:", error)
+
+            restartListening()
+
+            showSnackbar("Failed to delete recipe. Please try again.", "error")
         } finally {
             setIsDeletingRecipe(false)
-            setIsDeleteRecipeDialogOpen(false)
         }
     }
 
@@ -1124,32 +1215,38 @@ export default function ViewRecipeDrawer({
                                     exit={{ opacity: 0, y: -8 }}
                                     transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                                 >
-                                    <ViewRecipeCommentsSection
-                                        scrollContainerRef={drawerScrollRef}
-                                        commentsCount={visibleCommentsCount}
-                                        comments={visibleCommentsWithReactions}
-                                        currentUser={currentUser}
-                                        canComment={canComment}
-                                        onAuthorClick={onAuthorClick}
-                                        isLoadingComments={isLoadingComments}
-                                        isSubmittingComment={isSubmittingComment}
-                                        editingCommentId={editingCommentId}
-                                        isUpdatingComment={isUpdatingComment}
-                                        replyingCommentId={replyingCommentId}
-                                        isSubmittingReply={isSubmittingReply}
-                                        onSubmitComment={handleSubmitComment}
-                                        onStartReplyComment={(comment) => setReplyingCommentId(comment.id)}
-                                        onCancelReplyComment={() => setReplyingCommentId(null)}
-                                        onReplyComment={handleSubmitReply}
-                                        onToggleCommentReaction={handleToggleCommentReaction}
-                                        onStartEditComment={(comment) => setEditingCommentId(comment.id)}
-                                        onCancelEditComment={() => setEditingCommentId(null)}
-                                        onUpdateComment={handleUpdateComment}
-                                        onDeleteComment={setCommentToDelete}
-                                        onBlockUser={onBlockUser}
-                                        blockedUserIds={blockedUserIds}
-                                        blockedByUserIds={blockedByUserIds}
-                                    />
+                                    {commentsError ? (
+                                        <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger-text)]">
+                                            {commentsError}
+                                        </div>
+                                    ) : (
+                                        <ViewRecipeCommentsSection
+                                            scrollContainerRef={drawerScrollRef}
+                                            commentsCount={visibleCommentsCount}
+                                            comments={visibleCommentsWithReactions}
+                                            currentUser={currentUser}
+                                            canComment={canComment}
+                                            onAuthorClick={onAuthorClick}
+                                            isLoadingComments={isLoadingComments}
+                                            isSubmittingComment={isSubmittingComment}
+                                            editingCommentId={editingCommentId}
+                                            isUpdatingComment={isUpdatingComment}
+                                            replyingCommentId={replyingCommentId}
+                                            isSubmittingReply={isSubmittingReply}
+                                            onSubmitComment={handleSubmitComment}
+                                            onStartReplyComment={(comment) => setReplyingCommentId(comment.id)}
+                                            onCancelReplyComment={() => setReplyingCommentId(null)}
+                                            onReplyComment={handleSubmitReply}
+                                            onToggleCommentReaction={handleToggleCommentReaction}
+                                            onStartEditComment={(comment) => setEditingCommentId(comment.id)}
+                                            onCancelEditComment={() => setEditingCommentId(null)}
+                                            onUpdateComment={handleUpdateComment}
+                                            onDeleteComment={setCommentToDelete}
+                                            onBlockUser={onBlockUser}
+                                            blockedUserIds={blockedUserIds}
+                                            blockedByUserIds={blockedByUserIds}
+                                        />
+                                    )}
                                 </motion.div>
                             )}
                         </AnimatePresence>

@@ -111,7 +111,7 @@ export default function MyProfileHeader({
 
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
               disabled={isBannerUploading}
               onChange={(event) => {
@@ -145,7 +145,7 @@ export default function MyProfileHeader({
 
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   disabled={isAvatarUploading}
                   onChange={(event) => {

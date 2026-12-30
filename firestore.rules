@@ -191,8 +191,12 @@ service cloud.firestore {
             && request.resource.data.restrictions.canPostReels != false
             && request.resource.data.restrictions.canComment != false
           )
+        
+        && request.resource.data.get("profileImage", "") == ""
+        && request.resource.data.get("profileImageFileName", "") == ""
+        && request.resource.data.get("bannerImage", "") == ""
+        && request.resource.data.get("bannerImageFileName", "") == ""
         );
-
 
       allow update: if
         isVerified()
@@ -202,24 +206,11 @@ service cloud.firestore {
           .diff(resource.data)
           .affectedKeys()
           .hasOnly([
-            "firstName",
-            "lastName",
-            "username",
-            "bio",
-            "userDescription",
-            "location",
-            "website",
-            "profileImage",
-            "profileImageFileName",
-            "bannerImage",
-            "bannerImageFileName",
-            "searchKeywords",
             "privacy",
             "preferences",
             "updatedAt",
             "lastSeenAt"
           ]);
-
 
       allow update: if
         isVerified()
@@ -606,13 +597,7 @@ service cloud.firestore {
       allow update: if
         isAdmin();
 
-
-      allow delete: if
-        isAuthenticated()
-        && (
-          resource.data.userId == request.auth.uid
-          || isAdmin()
-        );
+      allow delete: if false;
 
 
       // =======================================================
@@ -621,7 +606,11 @@ service cloud.firestore {
 
       match /comments/{commentId} {
         // Authenticated users can read comments and replies.
-        allow read: if isAuthenticated();
+        allow read: if
+          isVerified()
+          && exists(
+            /databases/$(database)/documents/recipes/$(recipeId)
+          );
 
         // Creation is handled exclusively by Cloud Functions.
         allow create: if false;
@@ -680,7 +669,11 @@ service cloud.firestore {
       // =======================================================
 
       match /ratings/{ratingUserId} {
-        allow read: if isAuthenticated();
+        allow read: if
+          isVerified()
+          && exists(
+            /databases/$(database)/documents/recipes/$(recipeId)
+          );
 
         // Rating writes are handled by Cloud Functions.
         allow create, update, delete: if false;
@@ -692,6 +685,22 @@ service cloud.firestore {
     // =========================================================
 
     match /rateLimits/{userId}/days/{day} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // PROFILE EDIT LIMITING - SERVER ONLY
+    // =========================================================
+
+    match /profileImageUploadSessions/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /profileEditOperations/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /profileIdentitySyncJobs/{requestId} {
       allow read, write: if false;
     }
 
@@ -867,13 +876,7 @@ service cloud.firestore {
             "updatedAt"
           ]);
 
-      allow delete: if
-        isAuthenticated()
-        && (
-          resource.data.userId == request.auth.uid
-          || isAdmin()
-        );
-
+      allow delete: if false;
 
       // =======================================================
       // REEL COMMENTS
@@ -921,6 +924,17 @@ service cloud.firestore {
       }
     }
 
+    match /contentDeletionJobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /accountDeletionJobs/{userId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
 
     // =========================================================
     // CONVERSATIONS

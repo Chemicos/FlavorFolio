@@ -161,6 +161,87 @@ service firebase.storage {
           "message_uploads/" + senderId + "/" + requestId + "/image";
     }
 
+    function validProfileImage(maxBytes) {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= maxBytes
+        && request.resource.contentType.matches(
+          'image/(jpeg|png|webp)'
+        );
+    }
+
+    function validProfileImageSession(userId, requestId, kind, uploadPath) {
+      let session = firestore.get(
+        /databases/(default)/documents/profileImageUploadSessions/$(requestId)
+      );
+
+      return session.data.userId == userId
+        && session.data.requestId == requestId
+        && session.data.kind == kind
+        && session.data.uploadPath == uploadPath
+        && session.data.status == "active"
+        && session.data.expiresAt is number
+        && session.data.expiresAt > request.time.toMillis();
+    }
+
+    function validProfileImageMetadata(userId, requestId, kind) {
+      return request.resource.metadata.userId == userId
+        && request.resource.metadata.requestId == requestId
+        && request.resource.metadata.kind == kind;
+    }
+
+    // =====================================================
+    // PROFILE IMAGE - NEW / OLD
+    // =====================================================
+
+    match /user_images/{userId}/{requestId} {
+      allow get: if isVerified();
+      allow list: if false;
+
+      allow create: if resource == null
+        && signedInAs(userId)
+        && validRequestId(requestId)
+        && validProfileImage(5 * 1024 * 1024)
+        && validProfileImageMetadata(userId, requestId, "avatar")
+        && validProfileImageSession(
+          userId,
+          requestId,
+          "avatar",
+          "user_images/" + userId + "/" + requestId
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /user_images/{fileName} {
+      allow get: if isVerified();
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // =====================================================
+    // PROFILE BANNER IMAGE
+    // =====================================================
+
+    match /user_banner_images/{userId}/{requestId} {
+      allow get: if isVerified();
+      allow list: if false;
+
+      allow create: if resource == null
+        && signedInAs(userId)
+        && validRequestId(requestId)
+        && validProfileImage(8 * 1024 * 1024)
+        && validProfileImageMetadata(userId, requestId, "banner")
+        && validProfileImageSession(
+          userId,
+          requestId,
+          "banner",
+          "user_banner_images/" + userId + "/" + requestId
+        );
+
+      allow update, delete: if false;
+    }
+
     // =====================================================
     // RECIPE UPLOADS - MAIN IMAGE
     // =====================================================

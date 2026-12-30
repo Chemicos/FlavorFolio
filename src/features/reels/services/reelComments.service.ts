@@ -1,7 +1,8 @@
-import { collection, doc, getDoc, onSnapshot, orderBy, query, runTransaction, serverTimestamp } from "@firebase/firestore";
+import { collection, doc, getDoc, getDocFromServer, onSnapshot, orderBy, query, runTransaction, serverTimestamp } from "@firebase/firestore";
 import { CreateReelCommentInput, DeleteReelCommentInput, ReelComment, ReelCommentAuthor, UpdateReelCommentInput } from "../types/reelComment.types";
 import { auth, db, functions } from "../../../firebase-config";
 import { httpsCallable } from "firebase/functions";
+import { FirebaseError } from "firebase/app";
 
 interface CreateReelCommentCallableInput {
   reelId: string
@@ -213,7 +214,28 @@ export function listenToReelComments({
     },
 
     (error) => {
-      console.error("Failed to listen to reel comments:", error)
+      if (error.code === "permission-denied") {
+          void getDocFromServer(
+              doc(db, "reels", reelId)
+          )
+              .then((snapshot) => {
+                  if (snapshot.exists()) {
+                      console.error("Failed to listen to reel comments:", error)
+                  }
+              })
+              .catch((checkError: unknown) => {
+                  if (
+                      checkError instanceof FirebaseError &&
+                      checkError.code === "permission-denied"
+                  ) {
+                      return
+                  }
+
+                  console.error("Failed to verify reel availability:", checkError)
+              })
+      } else {
+          console.error("Failed to listen to reel comments:", error)
+      }
 
       onError?.(error)
     }

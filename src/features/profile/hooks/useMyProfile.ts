@@ -75,7 +75,9 @@ export function useMyProfile() {
     }
 
     const uploadAvatarImage = async (file: File) => {
-        if (!userId) return
+        if (!userId) {
+            throw new Error("You must be signed in.")
+        }
 
         setIsAvatarUploading(true)
 
@@ -87,7 +89,9 @@ export function useMyProfile() {
     }
 
     const uploadBannerImage = async (file: File) => {
-        if (!userId) return
+        if (!userId) {
+            throw new Error("You must be signed in.")
+        }
 
         setIsBannerUploading(true)
 

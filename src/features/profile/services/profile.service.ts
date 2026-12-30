@@ -58,6 +58,100 @@ export interface UpdateMyProfilePayload {
   website: string
 }
 
+type ProfileImageKind = "avatar" | "banner"
+
+interface ProfileImageUploadResult {
+  kind: ProfileImageKind
+  imageUrl: string
+  fileName: string
+  alreadyCompleted: boolean
+}
+
+async function uploadProfileImage({
+  userId,
+  file,
+  kind,
+}: {
+  userId: string
+  file: File
+  kind: ProfileImageKind
+}): Promise<ProfileImageUploadResult> {
+  if (!userId || auth.currentUser?.uid !== userId) {
+    throw new Error(
+      "You must be signed in to update your profile image."
+    )
+  }
+
+  if (!file || file.size <= 0) {
+    throw new Error("Please select an image.")
+  }
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ]
+
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error(
+      "Only JPEG, PNG and WebP images are supported."
+    )
+  }
+
+  const maxSizeMB = kind === "avatar" ? 5 : 8
+
+  if (file.size > maxSizeMB * 1024 * 1024) {
+    throw new Error(
+      `Image cannot exceed ${maxSizeMB} MB.`
+    )
+  }
+
+  const requestId = crypto.randomUUID()
+
+  const beginProfileImageUpload = httpsCallable<
+    {
+      requestId: string
+      kind: ProfileImageKind
+    },
+    {
+      uploadPath: string
+    }
+  >(functions, "beginProfileImageUpload")
+
+  const finalizeProfileImageUpload = httpsCallable<
+    {
+      requestId: string
+      kind: ProfileImageKind
+    },
+    ProfileImageUploadResult
+  >(functions, "finalizeProfileImageUpload")
+
+  const reservation = await beginProfileImageUpload({
+    requestId,
+    kind,
+  })
+
+  const imageRef = ref(
+    storage,
+    reservation.data.uploadPath
+  )
+
+  await uploadBytes(imageRef, file, {
+    contentType: file.type,
+    customMetadata: {
+      userId,
+      requestId,
+      kind,
+    },
+  })
+
+  const result = await finalizeProfileImageUpload({
+    requestId,
+    kind,
+  })
+
+  return result.data
+}
 
 export function normalizeUserRestrictions(
   value: any
@@ -165,66 +259,66 @@ export async function updateMyProfile({
   return response.data
 }
 
-async function propagateUserProfileIdentity({
-  userId,
-  username,
-  profileImage,
-}: {
-  userId: string
-  username: string
-  profileImage?: string
-}) {
-  const recipesQuery = query(
-    collection(db, "recipes"),
-    where("userId", "==", userId)
-  )
+// async function propagateUserProfileIdentity({
+//   userId,
+//   username,
+//   profileImage,
+// }: {
+//   userId: string
+//   username: string
+//   profileImage?: string
+// }) {
+//   const recipesQuery = query(
+//     collection(db, "recipes"),
+//     where("userId", "==", userId)
+//   )
 
-  const recipesSnapshot = await getDocs(recipesQuery)
+//   const recipesSnapshot = await getDocs(recipesQuery)
 
-  for (const recipeDoc of recipesSnapshot.docs) {
-    const batch = writeBatch(db)
-    const recipeData = recipeDoc.data()
+//   for (const recipeDoc of recipesSnapshot.docs) {
+//     const batch = writeBatch(db)
+//     const recipeData = recipeDoc.data()
 
-    batch.update(recipeDoc.ref, {
-      user: username,
-      "author.username": username,
+//     batch.update(recipeDoc.ref, {
+//       user: username,
+//       "author.username": username,
 
-      ...(profileImage
-        ? {
-            "author.profileImage": profileImage,
-          }
-        : {}),
+//       ...(profileImage
+//         ? {
+//             "author.profileImage": profileImage,
+//           }
+//         : {}),
 
-      searchKeywords: buildRecipeKeywords({
-        ...recipeData,
-        authorUsername: username,
-      }),
+//       searchKeywords: buildRecipeKeywords({
+//         ...recipeData,
+//         authorUsername: username,
+//       }),
 
-      authorIdentityUpdatedAt: serverTimestamp(),
-    })
+//       authorIdentityUpdatedAt: serverTimestamp(),
+//     })
 
-    const commentsRef = collection(db, "recipes", recipeDoc.id, "comments")
-    const commentsQuery = query(commentsRef, where("userId", "==", userId))
-    const commentsSnapshot = await getDocs(commentsQuery)
+//     const commentsRef = collection(db, "recipes", recipeDoc.id, "comments")
+//     const commentsQuery = query(commentsRef, where("userId", "==", userId))
+//     const commentsSnapshot = await getDocs(commentsQuery)
 
-    commentsSnapshot.docs.forEach((commentDoc) => {
+//     commentsSnapshot.docs.forEach((commentDoc) => {
 
-      batch.update(commentDoc.ref, {
-        username,
+//       batch.update(commentDoc.ref, {
+//         username,
 
-        ...(profileImage
-          ? {
-              profileImage,
-            }
-          : {}),
+//         ...(profileImage
+//           ? {
+//               profileImage,
+//             }
+//           : {}),
 
-        authorIdentityUpdatedAt: serverTimestamp(),
-      })
-    })
+//         authorIdentityUpdatedAt: serverTimestamp(),
+//       })
+//     })
 
-    await batch.commit()
-  }
-}
+//     await batch.commit()
+//   }
+// }
 
 export async function updateProfileViewMode({
   userId,
@@ -242,49 +336,51 @@ export async function updateProfileViewMode({
   })
 }
 
-export async function updateProfileAvatarImage({
-  userId,
-  file,
-}: {
-  userId: string
-  file: File
-}) {
-  if (!userId) throw new Error("User id is required.")
-  if (!file) throw new Error("Profile image is required.")
+// export async function updateProfileAvatarImage({
+//   userId,
+//   file,
+// }: {
+//   userId: string
+//   file: File
+// }) {
+//   if (!userId) throw new Error("User id is required.")
+//   if (!file) throw new Error("Profile image is required.")
 
-  const userRef = doc(db, "users", userId)
-  const userSnap = await getDoc(userRef)
+//   const userRef = doc(db, "users", userId)
+//   const userSnap = await getDoc(userRef)
 
-  if (!userSnap.exists()) {
-    throw new Error("User profile not found.")
-  }
+//   if (!userSnap.exists()) {
+//     throw new Error("User profile not found.")
+//   }
 
-  const userData = userSnap.data()
-  const username = userData.username || ""
+//   const userData = userSnap.data()
+//   const username = userData.username || ""
 
-  const profileImageRef = ref(storage, `user_images/${userId}`)
+//   const profileImageRef = ref(storage, `user_images/${userId}`)
 
-  await uploadBytes(profileImageRef, file)
+//   await uploadBytes(profileImageRef, file)
 
-  const profileImage = await getDownloadURL(profileImageRef)
+//   const profileImage = await getDownloadURL(profileImageRef)
 
-  await updateDoc(userRef, {
-    profileImage,
-    profileImageFileName: userId,
-    updatedAt: serverTimestamp(),
-  })
+//   await updateDoc(userRef, {
+//     profileImage,
+//     profileImageFileName: userId,
+//     updatedAt: serverTimestamp(),
+//   })
 
-  await propagateUserProfileIdentity({
-    userId,
-    username,
-    profileImage,
-  })
+//   await propagateUserProfileIdentity({
+//     userId,
+//     username,
+//     profileImage,
+//   })
 
-  return {
-    profileImage,
-    profileImageFileName: userId,
-  }
-}
+//   return {
+//     profileImage,
+//     profileImageFileName: userId,
+//   }
+// }
+
+
 
 export function subscribeToMyProfile(
   userId: string,
@@ -336,12 +432,74 @@ export function subscribeToMyProfile(
   )
 }
 
-async function deleteStorageFile(path: string) {
-  try {
-    await deleteObject(ref(storage, path))
-  } catch (error: any) {
-    if (error?.code === "storage/object-not-found") return
-    console.error(`Failed to delete storage file: ${path}`, error)
+// async function deleteStorageFile(path: string) {
+//   try {
+//     await deleteObject(ref(storage, path))
+//   } catch (error: any) {
+//     if (error?.code === "storage/object-not-found") return
+//     console.error(`Failed to delete storage file: ${path}`, error)
+//   }
+// }
+
+// export async function updateProfileBannerImage({
+//   userId,
+//   file,
+// }: {
+//   userId: string
+//   file: File
+// }) {
+//   if (!userId) throw new Error("User id is required.")
+//   if (!file) throw new Error("Banner image is required.")
+
+//   const userRef = doc(db, "users", userId)
+//   const userSnap = await getDoc(userRef)
+
+//   if (!userSnap.exists()) {
+//     throw new Error("User profile not found.")
+//   }
+
+//   const userData = userSnap.data()
+//   const previousBannerFileName = userData.bannerImageFileName || ""
+
+//   const bannerImageFileName = `${Date.now()}_${file.name}`
+//   const bannerRef = ref(storage, `user_banner_images/${userId}/${bannerImageFileName}`)
+
+//   await uploadBytes(bannerRef, file)
+
+//   const bannerImage = await getDownloadURL(bannerRef)
+
+//   await updateDoc(userRef, {
+//     bannerImage,
+//     bannerImageFileName,
+//     updatedAt: serverTimestamp(),
+//   })
+
+//   if (previousBannerFileName) {
+//     await deleteStorageFile(`user_banner_images/${userId}/${previousBannerFileName}`)
+//   }
+
+//   return {
+//     bannerImage,
+//     bannerImageFileName,
+//   }
+// }
+
+export async function updateProfileAvatarImage({
+  userId,
+  file,
+}: {
+  userId: string
+  file: File
+}) {
+  const result = await uploadProfileImage({
+    userId,
+    file,
+    kind: "avatar",
+  })
+
+  return {
+    profileImage: result.imageUrl,
+    profileImageFileName: result.fileName,
   }
 }
 
@@ -352,39 +510,15 @@ export async function updateProfileBannerImage({
   userId: string
   file: File
 }) {
-  if (!userId) throw new Error("User id is required.")
-  if (!file) throw new Error("Banner image is required.")
-
-  const userRef = doc(db, "users", userId)
-  const userSnap = await getDoc(userRef)
-
-  if (!userSnap.exists()) {
-    throw new Error("User profile not found.")
-  }
-
-  const userData = userSnap.data()
-  const previousBannerFileName = userData.bannerImageFileName || ""
-
-  const bannerImageFileName = `${Date.now()}_${file.name}`
-  const bannerRef = ref(storage, `user_banner_images/${userId}/${bannerImageFileName}`)
-
-  await uploadBytes(bannerRef, file)
-
-  const bannerImage = await getDownloadURL(bannerRef)
-
-  await updateDoc(userRef, {
-    bannerImage,
-    bannerImageFileName,
-    updatedAt: serverTimestamp(),
+  const result = await uploadProfileImage({
+    userId,
+    file,
+    kind: "banner",
   })
 
-  if (previousBannerFileName) {
-    await deleteStorageFile(`user_banner_images/${userId}/${previousBannerFileName}`)
-  }
-
   return {
-    bannerImage,
-    bannerImageFileName,
+    bannerImage: result.imageUrl,
+    bannerImageFileName: result.fileName,
   }
 }
 

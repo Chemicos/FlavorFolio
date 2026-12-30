@@ -1,6 +1,5 @@
-import { deleteObject, ref } from "firebase/storage"
 import { ProfileRecipeGridItem, ProfileRecipeStatus } from "../components/ProfileRecipeGrid"
-import { db, functions, storage } from "../../../firebase-config"
+import { db, functions } from "../../../firebase-config"
 import { collection, deleteDoc, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from "@firebase/firestore"
 import { Recipe } from "../../home/types"
 import { resolveStorageImage } from "../../../utils/resolveStorageItems"
@@ -32,14 +31,14 @@ export interface ProfileRecipeDocument {
   }
 }
 
-async function deleteStorageFile(path: string) {
-  try {
-    await deleteObject(ref(storage, path))
-  } catch (error: any) {
-    if (error?.code === "storage/object-not-found") return
-    console.error(`Failed to delete storage file: ${path}`, error)
-  }
-}
+// async function deleteStorageFile(path: string) {
+//   try {
+//     await deleteObject(ref(storage, path))
+//   } catch (error: any) {
+//     if (error?.code === "storage/object-not-found") return
+//     console.error(`Failed to delete storage file: ${path}`, error)
+//   }
+// }
 
 function getDateMs(value: any) {
   if (!value) return 0
@@ -179,36 +178,36 @@ export async function fetchMyProfileRecipes(userId: string): Promise<ProfileReci
   )
 }
 
-export async function deleteProfileRecipe(recipeId: string) {
-  if (!recipeId) {
-    throw new Error("Recipe id is required.")
-  }
+// export async function deleteProfileRecipe(recipeId: string) {
+//   if (!recipeId) {
+//     throw new Error("Recipe id is required.")
+//   }
 
-  const recipeRef = doc(db, "recipes", recipeId)
-  const recipeSnap = await getDoc(recipeRef)
+//   const recipeRef = doc(db, "recipes", recipeId)
+//   const recipeSnap = await getDoc(recipeRef)
 
-  if (!recipeSnap.exists()) return
+//   if (!recipeSnap.exists()) return
 
-  const recipeData = recipeSnap.data() as ProfileRecipeDocument
-  const deleteTasks: Promise<void>[] = []
+//   const recipeData = recipeSnap.data() as ProfileRecipeDocument
+//   const deleteTasks: Promise<void>[] = []
 
-  if (recipeData.imageFileName) {
-    deleteTasks.push(deleteStorageFile(`recipe_images/${recipeData.imageFileName}`))
-  }
+//   if (recipeData.imageFileName) {
+//     deleteTasks.push(deleteStorageFile(`recipe_images/${recipeData.imageFileName}`))
+//   }
 
-  const cookingSteps = Array.isArray(recipeData.cookingSteps)
-    ? recipeData.cookingSteps
-    : []
+//   const cookingSteps = Array.isArray(recipeData.cookingSteps)
+//     ? recipeData.cookingSteps
+//     : []
 
-  cookingSteps.forEach((step) => {
-    if (step?.imageFileName) {
-      deleteTasks.push(deleteStorageFile(`cooking_steps_images/${step.imageFileName}`))
-    }
-  })
+//   cookingSteps.forEach((step) => {
+//     if (step?.imageFileName) {
+//       deleteTasks.push(deleteStorageFile(`cooking_steps_images/${step.imageFileName}`))
+//     }
+//   })
 
-  await Promise.all(deleteTasks)
-  await deleteDoc(recipeRef)
-}
+//   await Promise.all(deleteTasks)
+//   await deleteDoc(recipeRef)
+// }
 
 // export async function resubmitProfileRecipe(recipeId: string) {
 //   if (!recipeId) {
@@ -223,6 +222,26 @@ export async function deleteProfileRecipe(recipeId: string) {
 //     "moderation.reviewedBy": null,
 //   })
 // }
+
+export async function deleteProfileRecipe(
+  recipeId: string
+) {
+  const deleteRecipeCallable = httpsCallable<
+    { recipeId: string },
+    {
+      contentId: string
+      jobId: string
+      status: string
+      alreadyRequested: boolean
+    }
+  >(functions, "deleteRecipe")
+
+  const result = await deleteRecipeCallable({
+    recipeId,
+  })
+
+  return result.data
+}
 
 const submitRecipeRevisionCallable = httpsCallable<
   { recipeId: string; requestId: string },

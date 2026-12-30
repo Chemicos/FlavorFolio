@@ -25,6 +25,8 @@ interface ReelsFeedProps {
     isSaved: boolean,
     savesCount: number
   ) => void
+  canDeleteAnyReel?: boolean
+  onDeleteReel?: (reel: Reel) => void
 }
 
 export default function ReelsFeed({
@@ -39,6 +41,8 @@ export default function ReelsFeed({
     onActiveReelChange,
     onLikeStateChange,
     onSaveStateChange,
+    canDeleteAnyReel = false,
+    onDeleteReel,
 }: ReelsFeedProps) {
     const feedRef = useRef<HTMLElement | null>(null)
 
@@ -129,6 +133,8 @@ export default function ReelsFeed({
                     onShareClick={onShareClick}
                     onLikeStateChange={onLikeStateChange}
                     onSaveStateChange={onSaveStateChange}
+                    canDeleteAnyReel={canDeleteAnyReel}
+                    onDeleteReel={onDeleteReel}
                 />
                 </div>
             ))}

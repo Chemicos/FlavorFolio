@@ -9,6 +9,8 @@ import { SharedReelMessage } from "../../messages/types/messages.types";
 import ShareRecipeModal from "../../messages/components/ShareRecipeModal";
 import { useSnackbar } from "../../../components/layout/SnackbarProvider";
 import { useSavedReels } from "../hooks/useSavedReels";
+import { useReelDeletion } from "../hooks/useReelDeletion";
+import ReelDeleteDialog from "../components/ReelDeleteDialog";
 
 
 export default function ReelsPage() {
@@ -23,10 +25,29 @@ export default function ReelsPage() {
     updateReelCommentsCount,
     updateReelLikesCount,
     updateReelSavesCount,
+    removeReelFromFeed,
   } = useReels()
 
   const {currentUserId, likedReelIds,} = useLikedReels()
   const {savedReelIds} = useSavedReels()
+
+  const reelDeletion = useReelDeletion({
+      currentUserId,
+
+      onRequested: () => {
+          setSelectedReel(null)
+      },
+
+      onDeleted: (reelId) => {
+          removeReelFromFeed(reelId)
+
+          setSelectedReel((previous) =>
+              previous?.reelId === reelId
+                  ? null
+                  : previous
+          )
+      },
+  })
 
   const activeSelectedReel = selectedReel
     ? reels.find(
@@ -101,6 +122,8 @@ export default function ReelsPage() {
                 savesCount
               )
             }}
+            canDeleteAnyReel={reelDeletion.canDeleteAnyReel}
+            onDeleteReel={reelDeletion.requestReelDeletion}
           />
 
           <AnimatePresence>
@@ -135,6 +158,8 @@ export default function ReelsPage() {
               setReelToShare(null)
             }}
           />
+
+          <ReelDeleteDialog deletion={reelDeletion} />
         </main>
     </>
   )

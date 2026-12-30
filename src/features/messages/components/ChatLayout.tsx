@@ -25,6 +25,8 @@ import { createPortal } from "react-dom"
 import { useSnackbar } from "../../../components/layout/SnackbarProvider"
 import ShareRecipeModal from "./ShareRecipeModal"
 import ReelCommentsSlider from "../../reels/components/ReelCommentsSlider"
+import { useReelDeletion } from "../../reels/hooks/useReelDeletion"
+import ReelDeleteDialog from "../../reels/components/ReelDeleteDialog"
 
 interface ChatLayoutProps {
   currentUserId: string
@@ -86,6 +88,18 @@ export default function ChatLayout({
 
   const {likedReelIds} = useLikedReels()
   const {savedReelIds} = useSavedReels()
+  const reelDeletion = useReelDeletion({
+      currentUserId,
+
+      onRequested: () => {
+          setCommentsReel(null)
+      },
+
+      onDeleted: () => {
+          setSelectedReel(null)
+          setCommentsReel(null)
+      },
+  })
   const {showSnackbar} = useSnackbar()
 
   const SCROLL_BOTTOM_THRESHOLD = 150
@@ -491,6 +505,9 @@ export default function ChatLayout({
                       onShareClick={handleOpenShareReel}
                       onLikeStateChange={handleReelLikeStateChange}
                       onSaveStateChange={handleReelSaveStateChange}
+                      canDeleteAnyReel={reelDeletion.canDeleteAnyReel}
+                      onDeleteReel={reelDeletion.requestReelDeletion}
+                      isDeletePending={reelDeletion.reelToDelete?.reelId === selectedReel.reelId}
                     />
                   }
                   comments={
@@ -525,6 +542,8 @@ export default function ChatLayout({
         />,
         document.body
       )}
+
+      <ReelDeleteDialog deletion={reelDeletion} />
     </main>
   )
 }

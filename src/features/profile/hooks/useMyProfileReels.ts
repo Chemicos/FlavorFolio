@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Reel } from "../../reels/types/reel.types";
-import { fetchReelsByIds, fetchUserReels } from "../../reels/services/reels.service";
+import { deleteReel, fetchReelsByIds, fetchUserReels } from "../../reels/services/reels.service";
 
 export function useMyProfileReels(userId?: string | null, savedReelIds: string[] = []) {
     const [reels, setReels] = useState<Reel[]>([])
@@ -8,6 +8,7 @@ export function useMyProfileReels(userId?: string | null, savedReelIds: string[]
     const [isLoading, setIsLoading] = useState(true)
     const [isSavedReelsLoading, setIsSavedReelsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [isDeletingReel, setIsDeletingReel] = useState(false)
 
     useEffect(() => {
         if (!userId) {
@@ -82,6 +83,30 @@ export function useMyProfileReels(userId?: string | null, savedReelIds: string[]
         }
     }, [userId, savedReelIds])
 
+    const removeReel = async (reelId: string) => {
+        if (isDeletingReel) return
+
+        setIsDeletingReel(true)
+
+        try {
+            await deleteReel(reelId)
+
+            setReels((previous) =>
+            previous.filter(
+                (reel) => reel.reelId !== reelId
+            )
+            )
+
+            setSavedReels((previous) =>
+            previous.filter(
+                (reel) => reel.reelId !== reelId
+            )
+            )
+        } finally {
+            setIsDeletingReel(false)
+        }
+    }
+
     return {
         reels,
         savedReels,
@@ -90,5 +115,7 @@ export function useMyProfileReels(userId?: string | null, savedReelIds: string[]
         isLoading,
         isSavedReelsLoading,
         error,
+        isDeletingReel,
+        removeReel,
     }
 }

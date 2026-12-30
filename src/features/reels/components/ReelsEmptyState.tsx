@@ -4,7 +4,7 @@ export default function ReelsEmptyState() {
   return (
     <div className="flex h-full items-center justify-center px-6 text-center">
       <div>
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-secondary)]">
           <MovieRoundedIcon />
         </div>
 

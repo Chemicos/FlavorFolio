@@ -113,9 +113,9 @@ export default function BlockedAccountsSection() {
             <CircularProgress size={30} sx={{ color: "var(--accent)" }} />
           </div>
         ) : blockedUsers.length === 0 ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] px-6 text-center transition-colors duration-200">
+          <div className="flex min-h-[260px] flex-col items-center justify-center px-6 text-center transition-colors duration-200">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
-              <PersonOffRoundedIcon sx={{ fontSize: 26 }} />
+              <PersonOffRoundedIcon />
             </div>
 
             <h3 className="mt-5 text-base font-bold text-[var(--text-primary)]">

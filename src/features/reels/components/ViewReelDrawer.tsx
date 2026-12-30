@@ -6,8 +6,12 @@ import ReelActions from "./ReelActions"
 
 import { useNavigate } from "react-router-dom"
 import { Reel } from "../types/reel.types"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { motion } from "motion/react"
+import ReelMoreMenu from "./ReelMoreMenu"
+import { useSnackbar } from "../../../components/layout/SnackbarProvider"
+import { doc, onSnapshot } from "@firebase/firestore"
+import { db } from "../../../firebase-config"
 
 interface ViewReelDrawerProps {
   reel: Reel
@@ -27,6 +31,9 @@ interface ViewReelDrawerProps {
     isSaved: boolean,
     savesCount: number,
   ) => void
+  canDeleteAnyReel?: boolean
+  onDeleteReel?: (reel: Reel) => void
+  isDeletePending?: boolean
 }
 
 function formatDuration(seconds: number) {
@@ -47,6 +54,9 @@ export default function ViewReelDrawer({
     onShareClick,
     onLikeStateChange,
     onSaveStateChange,
+    canDeleteAnyReel = false,
+    onDeleteReel,
+    isDeletePending = false,
 }: ViewReelDrawerProps) {
     const navigate = useNavigate()
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -56,6 +66,88 @@ export default function ViewReelDrawer({
   const authorId = reel.author?.userId || reel.userId || ""
   const authorUsername = reel.author?.username || "Unknown"
   const authorProfileImage = reel.author?.profileImage || ""
+
+  const { showSnackbar } = useSnackbar()
+
+  const availabilityCallbacksRef = useRef({
+      onClose,
+      showSnackbar,
+  })
+
+  useEffect(() => {
+      availabilityCallbacksRef.current = {
+          onClose,
+          showSnackbar,
+      }
+  }, [onClose, showSnackbar])
+
+  useEffect(() => {
+      if (
+          !reel.reelId ||
+          !currentUserId ||
+          isDeletePending
+      ) {
+          return
+      }
+
+      let active = true
+      let unavailableHandled = false
+
+      const handleUnavailable = () => {
+          if (!active || unavailableHandled) return
+
+          unavailableHandled = true
+
+          videoRef.current?.pause()
+
+          availabilityCallbacksRef.current.showSnackbar(
+              "This reel is no longer available.",
+              "error"
+          )
+
+          availabilityCallbacksRef.current.onClose()
+      }
+
+      const reelRef = doc(db, "reels", reel.reelId)
+
+      const unsubscribe = onSnapshot(
+          reelRef,
+          { includeMetadataChanges: true },
+          (snapshot) => {
+              if (
+                  !snapshot.exists() &&
+                  !snapshot.metadata.fromCache
+              ) {
+                  handleUnavailable()
+              }
+          },
+          (error) => {
+              if (!active) return
+
+              if (
+                  error.code === "permission-denied" ||
+                  error.code === "not-found"
+              ) {
+                  handleUnavailable()
+                  return
+              }
+
+              console.error(
+                  "Failed to verify reel availability:",
+                  error
+              )
+          }
+      )
+
+      return () => {
+          active = false
+          unsubscribe()
+      }
+  }, [
+      reel.reelId,
+      currentUserId,
+      isDeletePending,
+  ])
 
   const handleAuthorClick = () => {
     if (!authorId) return
@@ -106,7 +198,7 @@ export default function ViewReelDrawer({
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/5 to-black/85" />
 
-      <header className="absolute left-5 right-5 top-5 z-20 flex items-center justify-between gap-4">
+      <header className="absolute left-5 right-5 top-5 z-30 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={handleAuthorClick}
@@ -126,18 +218,12 @@ export default function ViewReelDrawer({
             )}
           </div>
 
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white">
-              {authorUsername}
-            </p>
-
-            <p className="text-xs text-white/65">
-              Recipe reel
-            </p>
-          </div>
+          <p className="truncate text-sm font-bold text-white">
+            {authorUsername}
+          </p>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={handleToggleMute}
@@ -150,6 +236,13 @@ export default function ViewReelDrawer({
               <VolumeUpRoundedIcon sx={{fontSize: 20}} />
             )}
           </button>
+
+          <ReelMoreMenu 
+            reel={reel}
+            currentUserId={currentUserId}
+            canDeleteAnyReel={canDeleteAnyReel}
+            onDelete={onDeleteReel}
+          />
 
           <button
             type="button"

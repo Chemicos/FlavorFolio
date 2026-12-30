@@ -6,7 +6,6 @@ import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage
 import { buildRecipeKeywords } from "../../../utils/searchKeywords"
 import { Recipe } from "../types"
 import { addRecipePendingNotificationToBatch } from "../../notifications/services/notifications.service"
-import { resolveRecipeStoragePath } from "../utils/recipeStoragePaths"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { saveRecipeEdit, SaveRecipeEditOptions } from "./recipeEditCallable.service"
 import { resolveRecipeImages } from "../utils/resolveRecipeImages"
@@ -523,100 +522,120 @@ export async function updateRecipe(
   )
 }
 
-function collectRecipeImagePaths(
-  recipe: {
-    imageFileName?: string | null
-    cookingSteps?: Array<{
-      imageFileName?: string | null
-    }>
+// function collectRecipeImagePaths(
+//   recipe: {
+//     imageFileName?: string | null
+//     cookingSteps?: Array<{
+//       imageFileName?: string | null
+//     }>
+//   }
+// ): Set<string> {
+//   const paths = new Set<string>()
+
+//   const mainPath = resolveRecipeStoragePath(
+//     recipe.imageFileName,
+//     "main"
+//   )
+
+//   if (mainPath) {
+//     paths.add(mainPath)
+//   }
+
+//   for (const step of recipe.cookingSteps ?? []) {
+//     const stepPath = resolveRecipeStoragePath(
+//       step.imageFileName,
+//       "step"
+//     )
+
+//     if (stepPath) {
+//       paths.add(stepPath)
+//     }
+//   }
+
+//   return paths
+// }
+
+// async function deleteStorageFile(path: string) {
+//   try {
+//     await deleteObject(ref(storage, path))
+//   } catch (error: any) {
+//     if (error?.code === "storage/object-not-found") return
+//     console.error(`Failed to delete storage file: ${path}`, error)
+//   }
+// }
+
+// export async function deleteRecipe({recipeId, currentUser}: DeleteRecipePayload) {
+//     const recipeRef = doc(db, "recipes", recipeId)
+//     const recipeSnap = await getDoc(recipeRef)
+//     const storagePaths = new Set<string>()
+
+//     if (!recipeSnap.exists()) {
+//       throw new Error("Recipe not found.")
+//     }
+
+//     const recipeData = recipeSnap.data()
+
+//     const mainImagePath = resolveRecipeStoragePath(
+//       recipeData.imageFileName,
+//       "main"
+//     )
+
+//     if (recipeData.userId !== currentUser.uid) {
+//         throw new Error("You are not allowed to delete this recipe.")
+//     }
+
+//     // const deleteTasks: Promise<void>[] = []
+
+//     // if (recipeData.imageFileName) {
+//     //   deleteTasks.push(deleteStorageFile(`recipe_images/${recipeData.imageFileName}`))
+//     // }
+
+//     if (mainImagePath) {
+//       storagePaths.add(mainImagePath)
+//     }
+
+//     const cookingSteps = Array.isArray(recipeData.cookingSteps)
+//     ? recipeData.cookingSteps : []
+
+//     cookingSteps.forEach((step) => {
+//       const stepImagePath = resolveRecipeStoragePath(
+//         step?.imageFileName,
+//         "step"
+//       )
+
+//       if (stepImagePath) {
+//         storagePaths.add(stepImagePath)
+//       }
+//     })
+
+//     await Promise.all(
+//       [...storagePaths].map((path) =>
+//         deleteStorageFile(path)
+//       )
+//     )
+//     await deleteDoc(recipeRef)
+
+//     return recipeId
+// }
+
+export async function deleteRecipe({
+  recipeId,
+  currentUser,
+}: DeleteRecipePayload) {
+  if (auth.currentUser?.uid !== currentUser.uid) {
+    throw new Error("Invalid authenticated user.")
   }
-): Set<string> {
-  const paths = new Set<string>()
 
-  const mainPath = resolveRecipeStoragePath(
-    recipe.imageFileName,
-    "main"
-  )
+  const deleteRecipeCallable = httpsCallable<
+    { recipeId: string },
+    { contentId: string; status: string }
+  >(functions, "deleteRecipe")
 
-  if (mainPath) {
-    paths.add(mainPath)
-  }
+  await deleteRecipeCallable({
+    recipeId,
+  })
 
-  for (const step of recipe.cookingSteps ?? []) {
-    const stepPath = resolveRecipeStoragePath(
-      step.imageFileName,
-      "step"
-    )
-
-    if (stepPath) {
-      paths.add(stepPath)
-    }
-  }
-
-  return paths
-}
-
-async function deleteStorageFile(path: string) {
-  try {
-    await deleteObject(ref(storage, path))
-  } catch (error: any) {
-    if (error?.code === "storage/object-not-found") return
-    console.error(`Failed to delete storage file: ${path}`, error)
-  }
-}
-
-export async function deleteRecipe({recipeId, currentUser}: DeleteRecipePayload) {
-    const recipeRef = doc(db, "recipes", recipeId)
-    const recipeSnap = await getDoc(recipeRef)
-    const storagePaths = new Set<string>()
-
-    if (!recipeSnap.exists()) {
-      throw new Error("Recipe not found.")
-    }
-
-    const recipeData = recipeSnap.data()
-
-    const mainImagePath = resolveRecipeStoragePath(
-      recipeData.imageFileName,
-      "main"
-    )
-
-    if (recipeData.userId !== currentUser.uid) {
-        throw new Error("You are not allowed to delete this recipe.")
-    }
-
-    // const deleteTasks: Promise<void>[] = []
-
-    // if (recipeData.imageFileName) {
-    //   deleteTasks.push(deleteStorageFile(`recipe_images/${recipeData.imageFileName}`))
-    // }
-
-    if (mainImagePath) {
-      storagePaths.add(mainImagePath)
-    }
-
-    const cookingSteps = Array.isArray(recipeData.cookingSteps)
-    ? recipeData.cookingSteps : []
-
-    cookingSteps.forEach((step) => {
-      const stepImagePath = resolveRecipeStoragePath(
-        step?.imageFileName,
-        "step"
-      )
-
-      if (stepImagePath) {
-        storagePaths.add(stepImagePath)
-      }
-    })
-
-    await Promise.all(
-      [...storagePaths].map((path) =>
-        deleteStorageFile(path)
-      )
-    )
-    await deleteDoc(recipeRef)
-
-    return recipeId
+  return recipeId
 }
 
 export async function fetchRecipeById(

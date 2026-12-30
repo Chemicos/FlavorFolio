@@ -38,6 +38,8 @@ import { useSavedReels } from "../../reels/hooks/useSavedReels";
 import ProfileContentSwitcher from "../components/ProfileContentSwitcher";
 import ReelCommentsSlider from "../../reels/components/ReelCommentsSlider";
 import { FirebaseError } from "firebase/app";
+import { useReelDeletion } from "../../reels/hooks/useReelDeletion";
+import ReelDeleteDialog from "../../reels/components/ReelDeleteDialog";
 
 type ProfileContentType = "recipes" | "reels"
 
@@ -121,6 +123,36 @@ export default function MyProfilePage() {
     isSavedReelsLoading,
     error: reelsError,
   } = useMyProfileReels(userId, savedReelIds)
+
+  const reelDeletion = useReelDeletion({
+    currentUserId: userId,
+
+    onRequested: () => {
+        setCommentsReel(null)
+    },
+
+    onDeleted: (reelId) => {
+        setReels((previous) =>
+            previous.filter(
+                (reel) => reel.reelId !== reelId
+            )
+        )
+
+        setSavedReels((previous) =>
+            previous.filter(
+                (reel) => reel.reelId !== reelId
+            )
+        )
+
+        setSelectedReel((previous) =>
+            previous?.reelId === reelId
+                ? null
+                : previous
+        )
+
+        setCommentsReel(null)
+    },
+  })
   const isCurrentReelsLoading = isReelsLoading || (activeRecipeTab === "saved-recipes" && isSavedReelsLoading)
   
   const buildSharedRecipeFromRecipe = (recipe: Recipe): SharedRecipeMessage => ({
@@ -875,9 +907,41 @@ export default function MyProfilePage() {
                 followingCount={profile?.stats.followingCount || 0}
                 restrictions={restrictions}
                 onEditProfile={handleOpenProfileEditor}
-                onChangeAvatar={uploadAvatarImage}
+                onChangeAvatar={async (file) => {
+                  try {
+                    await uploadAvatarImage(file)
+
+                    showSnackbar(
+                      "Profile picture updated successfully.",
+                      "success"
+                    )
+                  } catch (error) {
+                    showSnackbar(
+                      error instanceof Error
+                        ? error.message
+                        : "Failed to update profile picture.",
+                      "error"
+                    )
+                  }
+                }}
                 isAvatarUploading={isAvatarUploading}
-                onChangeBanner={uploadBannerImage}
+                onChangeBanner={async (file) => {
+                  try {
+                    await uploadBannerImage(file)
+
+                    showSnackbar(
+                      "Profile banner updated successfully.",
+                      "success"
+                    )
+                  } catch (error) {
+                    showSnackbar(
+                      error instanceof Error
+                        ? error.message
+                        : "Failed to update profile banner.",
+                      "error"
+                    )
+                  }
+                }}
                 isBannerUploading={isBannerUploading}
                 onFollowersClick={() => setConnectionsModalType("followers")}
                 onFollowingClick={() => setConnectionsModalType("following")}
@@ -1026,9 +1090,7 @@ export default function MyProfilePage() {
                   onReelEdit={(reel) => {
                     console.log("Edit reel:", reel)
                   }}
-                  onReelDelete={(reel) => {
-                    console.log("Delete reel:", reel)
-                  }}
+                  onReelDelete={reelDeletion.requestReelDeletion}
                   onReelShare={(reel) => {
                     console.log("Share reel:", reel)
                   }}
@@ -1101,10 +1163,19 @@ export default function MyProfilePage() {
                     onCommentStateChange={handleCommentStateChange}
                     onEditRecipe={handleViewDrawerRecipeEdit}
                     onDeleteRecipe={(recipeId) => {
-                      deleteRecipe(recipeId)
+                      setRecipes((previous) =>
+                          previous.filter((recipe) => recipe.id !== recipeId)
+                      )
+
+                      setSavedRecipes((previous) =>
+                          previous.filter((recipe) => recipe.id !== recipeId)
+                      )
+
                       setSelectedRecipeId(null)
                       setSelectedRecipe(null)
                       setEditingRecipe(null)
+
+                      showSnackbar("Recipe deleted successfully.", "success")
                     }}
                     onBlockUser={handleBlockCommentAuthor}
                     blockedUserIds={blockedUserIds}
@@ -1192,6 +1263,9 @@ export default function MyProfilePage() {
                       onShareClick={handleOpenShareReel}
                       onLikeStateChange={handleReelLikeStateChange}
                       onSaveStateChange={handleReelSaveStateChange}
+                      canDeleteAnyReel={reelDeletion.canDeleteAnyReel}
+                      onDeleteReel={reelDeletion.requestReelDeletion}
+                      isDeletePending={reelDeletion.reelToDelete?.reelId === selectedReel.reelId}
                     />
                   }
                   comments={
@@ -1246,6 +1320,8 @@ export default function MyProfilePage() {
               }
             }}
           />
+
+          <ReelDeleteDialog deletion={reelDeletion} />
 
           <ShareRecipeModal
             isOpen={Boolean(recipeToShare)}

@@ -8,9 +8,10 @@ import {
   query,
   writeBatch,
 } from "@firebase/firestore"
-import { db, storage } from "../../../firebase-config"
+import { db, functions, storage } from "../../../firebase-config"
 import type { AdminRecipeDetails, AdminRecipeListItem, AdminRecipeStatus } from "../types/adminRecipes.types"
 import { deleteObject, ref } from "firebase/storage"
+import { httpsCallable } from "firebase/functions"
 
 function getDateMs(value: any) {
   if (!value) return 0
@@ -205,37 +206,52 @@ async function deleteStorageFile(path: string) {
   }
 }
 
-export async function deleteAdminRecipes(recipeIds: string[]) {
-  const deleteTasks: Promise<void>[] = []
+// export async function deleteAdminRecipes(recipeIds: string[]) {
+//   const deleteTasks: Promise<void>[] = []
 
-  for (const recipeId of recipeIds) {
-    const recipeRef = doc(db, "recipes", recipeId)
-    const recipeSnap = await getDoc(recipeRef)
+//   for (const recipeId of recipeIds) {
+//     const recipeRef = doc(db, "recipes", recipeId)
+//     const recipeSnap = await getDoc(recipeRef)
 
-    if (!recipeSnap.exists()) continue
+//     if (!recipeSnap.exists()) continue
 
-    const data = recipeSnap.data()
+//     const data = recipeSnap.data()
 
-    if (data.imageFileName) {
-      deleteTasks.push(deleteStorageFile(`recipe_images/${data.imageFileName}`))
-    }
+//     if (data.imageFileName) {
+//       deleteTasks.push(deleteStorageFile(`recipe_images/${data.imageFileName}`))
+//     }
 
-    const steps = Array.isArray(data.cookingSteps) ? data.cookingSteps : []
+//     const steps = Array.isArray(data.cookingSteps) ? data.cookingSteps : []
 
-    steps.forEach((step) => {
-      if (step?.imageFileName) {
-        deleteTasks.push(deleteStorageFile(`cooking_steps_images/${step.imageFileName}`))
-      }
+//     steps.forEach((step) => {
+//       if (step?.imageFileName) {
+//         deleteTasks.push(deleteStorageFile(`cooking_steps_images/${step.imageFileName}`))
+//       }
+//     })
+//   }
+
+//   await Promise.all(deleteTasks)
+
+//   const batch = writeBatch(db)
+
+//   recipeIds.forEach((recipeId) => {
+//     batch.delete(doc(db, "recipes", recipeId))
+//   })
+
+//   await batch.commit()
+// }
+
+export async function deleteAdminRecipes(
+  recipeIds: string[]
+) {
+  const deleteRecipeCallable = httpsCallable<
+    { recipeId: string },
+    { contentId: string; status: string }
+  >(functions, "deleteRecipe")
+
+  for (const recipeId of new Set(recipeIds)) {
+    await deleteRecipeCallable({
+      recipeId,
     })
   }
-
-  await Promise.all(deleteTasks)
-
-  const batch = writeBatch(db)
-
-  recipeIds.forEach((recipeId) => {
-    batch.delete(doc(db, "recipes", recipeId))
-  })
-
-  await batch.commit()
 }

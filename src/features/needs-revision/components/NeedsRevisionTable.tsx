@@ -226,7 +226,7 @@ export default function NeedsRevisionTable({
 
     if (!isLoading && !recipes.length) {
         return (
-        <div className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] p-10 text-center shadow-[var(--shadow-card)]">
+        <div className="mt-8 p-10 text-center">
             <h3 className="text-lg font-semibold text-[var(--text-primary)]">No recipes need revision</h3>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">
                 You don't have recipes waiting for changes right now.
